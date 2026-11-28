@@ -221,8 +221,9 @@ class CabinetProvider extends ChangeNotifier {
   Future<PatientCabinet?> createCabinet({
     required String name,
     int? colorValue,
+    bool unlimited = false,
   }) async {
-    if (_cabinets.length >= PatientCabinet.maxCabinets) return null;
+    if (!unlimited && _cabinets.length >= PatientCabinet.maxCabinets) return null;
     final cleanName = PatientCabinet.sanitizeName(name, fallback: '');
     if (cleanName.isEmpty) return null;
 

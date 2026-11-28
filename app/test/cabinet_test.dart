@@ -300,5 +300,35 @@ void main() {
       expect(provider.cabinets.length, 1);
       expect(mockNotifs.cancelledKeys.contains('${mom.id}::1364430'), true);
     });
+
+    test('Free plan caps cabinets at maxCabinets while Caregiver Plus (unlimited) allows more', () async {
+      final mockStorage = MockStorageService();
+      final mockApi = MockApiService();
+      final mockNotifs = MockNotificationService();
+
+      final provider = CabinetProvider(
+        storageService: mockStorage,
+        apiService: mockApi,
+        notificationService: mockNotifs,
+      );
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      // Starts with 1 default cabinet; fill up to maxCabinets
+      for (var i = 1; i < PatientCabinet.maxCabinets; i++) {
+        final created = await provider.createCabinet(name: 'Member $i');
+        expect(created, isNotNull);
+      }
+      expect(provider.cabinets.length, PatientCabinet.maxCabinets);
+
+      // Free plan cannot exceed maxCabinets
+      final blocked = await provider.createCabinet(name: 'Blocked');
+      expect(blocked, isNull);
+      expect(provider.cabinets.length, PatientCabinet.maxCabinets);
+
+      // Caregiver Plus (unlimited: true) can create past maxCabinets
+      final plusCabinet = await provider.createCabinet(name: 'Plus Member', unlimited: true);
+      expect(plusCabinet, isNotNull);
+      expect(provider.cabinets.length, PatientCabinet.maxCabinets + 1);
+    });
   });
 }

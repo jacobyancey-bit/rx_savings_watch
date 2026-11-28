@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/patient_cabinet.dart';
 import '../providers/cabinet_provider.dart';
+import '../services/subscription_service.dart';
 
 class CabinetSwitcherSheet extends StatelessWidget {
   const CabinetSwitcherSheet({super.key});
@@ -37,8 +38,13 @@ class CabinetSwitcherSheet extends StatelessWidget {
     if (result == null || !context.mounted) return;
 
     final provider = context.read<CabinetProvider>();
+    final isPlus = context.read<SubscriptionService?>()?.isCaregiverPlus ?? false;
     if (existing == null) {
-      final created = await provider.createCabinet(name: result.$1, colorValue: result.$2);
+      final created = await provider.createCabinet(
+        name: result.$1,
+        colorValue: result.$2,
+        unlimited: isPlus,
+      );
       if (created != null && context.mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -85,8 +91,9 @@ class CabinetSwitcherSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cabinet = context.watch<CabinetProvider>();
+    final isPlus = context.watch<SubscriptionService?>()?.isCaregiverPlus ?? false;
     final theme = Theme.of(context);
-    final canAddMore = cabinet.cabinets.length < PatientCabinet.maxCabinets;
+    final canAddMore = isPlus || cabinet.cabinets.length < PatientCabinet.maxCabinets;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -234,7 +241,7 @@ class CabinetSwitcherSheet extends StatelessWidget {
               label: Text(
                 canAddMore
                     ? 'Add Patient / Family Cabinet'
-                    : 'Maximum ${PatientCabinet.maxCabinets} cabinets reached',
+                    : 'Maximum ${PatientCabinet.maxCabinets} cabinets reached on Free Plan',
               ),
             ),
           ),

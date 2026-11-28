@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="no-referrer">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Rx Savings Watch — Free, zero-login prescription and supplement tracker with live FDA generic availability, shortage alerts, and private on-device reminders.">
+  <meta name="description" content="Medication tracker for caregivers: keep separate medication lists and reminders for everyone you care for, and get alerts when generics reach pharmacies. Free on Android and the web.">
   <meta name="theme-color" content="#FAF9F6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0A0B0B" media="(prefers-color-scheme: dark)">
   <meta name='impact-site-verification' value='08c59bd5-6680-43a0-b456-cd67700b62eb'>
@@ -16,8 +16,8 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://rx.dangling-dice-studios.com/">
   <meta property="og:site_name" content="Rx Savings Watch">
-  <meta property="og:title" content="Rx Savings Watch — Private Prescription & Generic Savings Tracker">
-  <meta property="og:description" content="Free, no-login tool that checks live FDA & CMS data for real generic availability and shortages, tracks prescriptions & supplements, and supports caregiver cabinets strictly on your device.">
+  <meta property="og:title" content="Rx Savings Watch: medication tracker for caregivers">
+  <meta property="og:description" content="Manage meds for everyone you care for: family medication cabinets, reminders, and generic and shortage alerts. No account needed.">
   <meta property="og:image" content="https://rx.dangling-dice-studios.com/og-preview.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -25,8 +25,8 @@
 
   <!-- Twitter / X Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Rx Savings Watch — Private Prescription & Generic Savings Tracker">
-  <meta name="twitter:description" content="Free, zero-login prescription & supplement tracker with live FDA generic savings checks and caregiver cabinets. Zero personal data collected.">
+  <meta name="twitter:title" content="Rx Savings Watch: medication tracker for caregivers">
+  <meta name="twitter:description" content="Manage meds for everyone you care for. Family medication cabinets, reminders, and generic and shortage alerts.">
   <meta name="twitter:image" content="https://rx.dangling-dice-studios.com/og-preview.jpg">
 
   <!-- iOS meta tags & icons -->
@@ -38,7 +38,26 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>Rx Savings Watch</title>
+  <title>Medication Tracker for Caregivers | Rx Savings Watch</title>
+  <link rel="canonical" href="https://rx.dangling-dice-studios.com/">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "MobileApplication",
+    "name": "Rx Savings Watch",
+    "operatingSystem": "Android",
+    "applicationCategory": "HealthApplication",
+    "description": "Medication tracker for caregivers with family medication cabinets, reminders, and generic and shortage alerts.",
+    "installUrl": "https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx",
+    "url": "https://rx.dangling-dice-studios.com/",
+    "offers": [
+      { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD" },
+      { "@type": "Offer", "name": "Caregiver Plus (monthly)", "price": "2.99", "priceCurrency": "USD" },
+      { "@type": "Offer", "name": "Caregiver Plus (yearly)", "price": "19.99", "priceCurrency": "USD" }
+    ],
+    "publisher": { "@type": "Organization", "name": "Dangling Dice Studios", "url": "https://dangling-dice-studios.com/" }
+  }
+  </script>
   <link rel="manifest" href="manifest.json">
 
   <style>
@@ -66,16 +85,37 @@
     html, body {
       margin: 0;
       padding: 0;
-      height: 100%;
       background-color: var(--canvas);
       color: var(--ink);
       font-family: var(--sans);
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Architectural Boot Shell — disappears automatically once Flutter mounts */
-    #rx-boot-shell {
-      position: fixed;
+    /* Static landing section (works without JavaScript) */
+    .rx-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+    .rx-top a { color: var(--ink); }
+    .rx-landing { max-width: 960px; margin: 0 auto; padding: 32px 24px 40px; }
+    .rx-kicker { font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+    .rx-landing h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 12px; }
+    .rx-lead { font-size: 18px; color: var(--muted); max-width: 60ch; margin: 0 0 20px; line-height: 1.5; }
+    .rx-points { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 10px; max-width: 62ch; line-height: 1.5; }
+    .rx-points li { padding-left: 14px; border-left: 3px solid var(--brand); }
+    .rx-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 24px; }
+    .rx-cta img { height: 60px; width: auto; display: block; }
+    .rx-cta a.rx-open, .rx-noscript a { color: var(--ink); font-weight: 600; }
+    .rx-plan { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 16px 20px; max-width: 560px; margin-bottom: 16px; line-height: 1.5; }
+    .rx-plan h2 { font-size: 17px; margin: 0 0 4px; }
+    .rx-plan p { margin: 0; color: var(--muted); }
+    .rx-price { color: var(--ink); font-weight: 600; }
+    .rx-disclaimer { font-size: 14px; color: var(--muted); margin: 0; }
+    /* The Flutter web app is embedded below the landing section (see flutter_bootstrap.js) */
+    #rx-app { position: relative; height: 100vh; height: 100dvh; min-height: 640px; border-top: 1px solid var(--border); }
+    .rx-noscript { padding: 24px; max-width: 60ch; margin: 0 auto; line-height: 1.5; }
+
+    /* Boot shell: only shown when JavaScript runs; removed once Flutter mounts */
+    #rx-boot-shell { display: none; }
+    .js #rx-boot-shell {
+      position: absolute;
       inset: 0;
       display: flex;
       flex-direction: column;
@@ -147,19 +187,56 @@
   </style>
 </head>
 <body>
-  <div id="rx-boot-shell" aria-label="Loading Rx Savings Watch">
-    <div class="boot-header">
-      <span class="boot-brand">
-        <span class="boot-mark">RX</span>
-        <span>Rx Savings Watch</span>
-      </span>
-      <span class="boot-kicker">Private &bull; Local-First</span>
-    </div>
-    <div class="boot-body">
-      <div class="boot-kicker">Loading Medication Cabinet</div>
-      <div class="boot-bar"></div>
-    </div>
-  </div>
+  <script>document.documentElement.classList.add('js');</script>
+  <header class="rx-top">
+    <span>Rx Savings Watch</span>
+    <a href="https://dangling-dice-studios.com/">Dangling Dice Studios</a>
+  </header>
+  <main>
+    <section class="rx-landing" aria-labelledby="rxTitle">
+      <p class="rx-kicker">Medication tracker for caregivers</p>
+      <h1 id="rxTitle">Manage meds for everyone you care for</h1>
+      <p class="rx-lead">Keep each person&rsquo;s medications and reminders in one place, on Android or right here on the web.</p>
+      <ul class="rx-points">
+        <li><strong>A cabinet for each person.</strong> Separate medication lists and labeled reminders for parents, kids or anyone you look after.</li>
+        <li><strong>Know when a generic is really available.</strong> Alerts when a generic is both FDA-approved and stocked by pharmacies, plus drug shortage alerts.</li>
+        <li><strong>No account needed.</strong> Your medication list and reminders are saved on your device.</li>
+      </ul>
+      <div class="rx-cta">
+        <a href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_landing_hero" target="_blank" rel="noopener noreferrer">
+          <img src="google-play-badge.png" alt="Get it on Google Play" width="646" height="250">
+        </a>
+        <a class="rx-open" href="#rx-app">Or use the web app below</a>
+      </div>
+      <div class="rx-plan">
+        <h2>Caregiver Plus</h2>
+        <p><span class="rx-price">$2.99/month or $19.99/year</span>, with a 7-day free trial. Adds more family cabinets and priority generic and shortage alerts. The core tracker is free.</p>
+      </div>
+      <p class="rx-disclaimer"><strong>Not medical advice.</strong> Confirm changes with your pharmacist or prescriber.</p>
+    </section>
+
+    <section id="rx-app" aria-label="Rx Savings Watch web app">
+      <noscript>
+        <div class="rx-noscript">
+          <p>The Rx Savings Watch web app needs JavaScript. You can also
+          <a href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_landing_noscript">get the Android app on Google Play</a>.</p>
+        </div>
+      </noscript>
+      <div id="rx-boot-shell" aria-label="Starting the Rx Savings Watch web app">
+        <div class="boot-header">
+          <span class="boot-brand">
+            <span class="boot-mark">RX</span>
+            <span>Rx Savings Watch</span>
+          </span>
+          <span class="boot-kicker">Private &bull; Local-First</span>
+        </div>
+        <div class="boot-body">
+          <div class="boot-kicker">Starting the web app</div>
+          <div class="boot-bar"></div>
+        </div>
+      </div>
+    </section>
+  </main>
   <script>
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('rx-boot-shell');
@@ -170,6 +247,6 @@
     });
   </script>
   <script src="rx_push_bridge.js?v=3"></script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script src="flutter_bootstrap.js?v=embed1" async></script>
 </body>
 </html>

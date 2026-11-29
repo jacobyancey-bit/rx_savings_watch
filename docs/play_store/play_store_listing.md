@@ -98,7 +98,8 @@ Informational only — not medical, clinical, or pharmacy advice. Always verify 
 | **App activity → App interactions** | Taps on a sponsored partner's Call / Transfer / Website buttons (`POST /api/b2b/event`: partner_id + event type only); only aggregate per-partner counters are kept | Yes | No | **Yes** (only an aggregate counter is incremented) | Optional | Analytics |
 | **App activity → Other user-generated content** | Optional in-app review / feedback text + star rating (`POST /api/reviews`), stored on the server and emailed to support via a service provider (Resend) | Yes | No | No (stored) | Optional | App functionality |
 | **App info and performance → Diagnostics** | Bundled Google ML Kit barcode scanning (`mobile_scanner` 7.5.0 → `com.google.mlkit:barcode-scanning`, QR transfer scanner): device/app info, latency, error codes | Yes | No | No | Optional (only when the QR scanner is used) | Analytics |
-| **Device or other IDs → Device or other IDs** | Same ML Kit SDK: per-installation identifier "not intended to uniquely identify a user or physical device" | Yes | No | No | Optional (only when the QR scanner is used) | Analytics |
+| **Device or other IDs → Device or other IDs** | Same ML Kit SDK: per-installation identifier "not intended to uniquely identify a user or physical device"; also RevenueCat's anonymous app user ID (`purchases_flutter`, Caregiver Plus) | Yes | No | No | Optional (only when the QR scanner or Caregiver Plus is used) | Analytics, App functionality |
+| **Financial info → Purchase history** | Caregiver Plus subscription status and purchase records, handled by Google Play Billing and RevenueCat (`purchases_flutter`, `app/lib/services/subscription_service.dart`); no medication data attached (no `setAttributes`, no `logIn`) | Yes | No (RevenueCat is a service provider) | No | Optional (only if the user subscribes) | App functionality |
 
 Notes for the reviewer field (optional):
 - No account, name, email (except a review the user chooses to write), contact list, photos, device ID, or advertising ID is collected.
@@ -123,7 +124,9 @@ Notes for the reviewer field (optional):
 - **User-to-user interaction**: None
 
 ### Payments
-- No in-app purchases, subscriptions, or external payment links in the Android build. The optional tip jar and the B2B `/partners` sign-up (Stripe) are shown on the website only (`kIsWeb`-gated).
+- **In-app purchases: Yes.** Caregiver Plus is an optional auto-renewing subscription sold through Google Play Billing and managed with RevenueCat (`app/lib/services/subscription_service.dart`). Declare "Contains in-app purchases" on the store listing.
+- No external payment links in the Android build. The optional tip jar and the B2B `/partners` sign-up (Stripe) are shown on the website only (`kIsWeb`-gated).
+- Fonts are bundled (`app/assets/google_fonts/`, `GoogleFonts.config.allowRuntimeFetching = false`), so the app makes no requests to Google Fonts. Versions up to 1.0.4 did; the privacy policy says so.
 
 ---
 

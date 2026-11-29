@@ -74,6 +74,8 @@ flutter:
 
   assets:
     - assets/icon/
+    # Plus Jakarta Sans, bundled so the app never downloads fonts from Google at runtime (OFL, see OFL.txt)
+    - assets/google_fonts/
 
 flutter_launcher_icons:
   android: true

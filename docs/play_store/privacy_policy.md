@@ -24,7 +24,7 @@ You can erase all of it at any time in **Settings → Erase My Medication List**
 | What is sent | When | Why | Stored? |
 |---|---|---|---|
 | **Drug codes (RxNorm RxCUIs)** for the medications in your active cabinet, plus a few decoy codes for common medications | When the app checks for updates | To return current FDA generic availability, shortage, and price information | No. Used only to answer the request. |
-| **Medication search terms** | When you search for a medication | To find the medication in our catalog or in public FDA/NLM databases | No. Your search text is never saved. If a medication is new to our catalog, we add the official public drug record, not your search text. |
+| **Medication search terms** | When you search for a medication | To find the medication in our catalog or in public FDA/NLM databases | Not saved to our database. Searches that find no match are remembered in server memory for up to 10 minutes so we don't repeat the same public-database lookup. If a medication is new to our catalog, we add the official public drug record, not your search text. |
 | **A drug code** | When you open savings options for a medication | To return pharmacy and savings links for that medication | No |
 | **Data-quality reports** (a drug code plus a fixed issue category, such as "price looks off") | Only if you choose to report a data problem | To find and fix catalog errors | Yes, without any information about who sent it |
 | **Your 5-digit ZIP code** (never your medication) | Only if you enter a ZIP to see local pharmacies | To list licensed pharmacies near you from the public CMS NPI Registry | No. Pharmacy results are cached by ZIP for up to 24 hours, not linked to you. |

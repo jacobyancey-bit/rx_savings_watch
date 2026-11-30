@@ -308,7 +308,7 @@ function createApp(db, options = {}) {
       <thead><tr><th>What is sent</th><th>When</th><th>Why</th><th>Stored?</th></tr></thead>
       <tbody>
         <tr><td><strong>Drug codes (RxNorm RxCUIs)</strong> + decoy common codes</td><td>Checking for updates</td><td>Return current FDA generic, shortage, and price info</td><td>No.</td></tr>
-        <tr><td><strong>Medication search terms</strong></td><td>Searching for a drug</td><td>Find the drug in catalog or public FDA/NLM databases</td><td>No. Search text is never saved.</td></tr>
+        <tr><td><strong>Medication search terms</strong></td><td>Searching for a drug</td><td>Find the drug in catalog or public FDA/NLM databases</td><td>Not saved to our database. Searches that find no match are remembered in server memory for up to 10 minutes so we don't repeat the same public-database lookup.</td></tr>
         <tr><td><strong>A drug code</strong></td><td>Opening savings options</td><td>Return pharmacy &amp; savings links</td><td>No.</td></tr>
         <tr><td><strong>Data-quality reports</strong> (drug code + fixed issue category)</td><td>Only if you report a problem</td><td>Fix catalog errors</td><td>Yes, with no info about who sent it.</td></tr>
         <tr><td><strong>Your 5-digit ZIP code</strong> (never your medication)</td><td>Only if you enter a ZIP</td><td>List licensed pharmacies from the public CMS NPI Registry</td><td>No. Results cached by ZIP up to 24h, not linked to you.</td></tr>

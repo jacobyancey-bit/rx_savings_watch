@@ -1,6 +1,6 @@
 # Rx Savings Watch — Privacy Policy
 
-**Effective date:** November 27, 2026
+**Effective date:** November 29, 2026
 **Developer:** Dangling Dice Studios™ ("we", "us")
 **Contact:** support@danglingdicestudios.com
 
@@ -12,6 +12,7 @@ This policy explains what information the Rx Savings Watch app (Android) and web
 - **Your medication list stays on your device.** Your medication cabinets, reminders, refill dates, supplements, notes, and settings are stored only on your phone (or in your browser on the website).
 - **Some lookups need our server.** To check for generic launches, shortages, and prices, the app sends public drug codes to our server. These requests carry no name, account, or device ID.
 - **No ad networks, no analytics SDKs, no cookies, no selling of data.**
+- **Optional Caregiver Plus subscription.** If you subscribe in the app, Google Play handles the payment and RevenueCat manages the subscription (see section 9). Neither receives your medications.
 
 ## 2. Information stored only on your device
 
@@ -66,6 +67,16 @@ The app links to third-party pharmacy and savings sites (such as GoodRx, SingleC
 - **Google ML Kit**: QR scanner on Android (see section 5)
 - **Stripe**: payment processing for business partners only
 - **QR Server (api.qrserver.com)**: generates the QR code image on printable partner counter flyers (business partners only)
+- **Google Play Billing**: processes Caregiver Plus payments in the app under Google's privacy policy. We never see your payment details.
+- **RevenueCat**: manages Caregiver Plus subscriptions in the app.
+  - It receives:
+    - an anonymous app user ID it creates;
+    - your purchase and subscription status;
+    - device and app information, such as device model, OS version and app version;
+    - your IP address.
+  - It never receives your medications or anything you enter in the app.
+  - See RevenueCat's privacy policy: https://www.revenuecat.com/privacy
+- **Google Fonts (older versions only)**: app versions up to 1.0.4, and the website until its next update, download the app's font (Plus Jakarta Sans) from Google Fonts when first opened. That request shares your IP address with Google, and nothing else. Newer versions include the font and make no request to Google.
 - **Public government data services**, queried by our server without any information about you: openFDA and Drugs@FDA, NLM RxNorm and DailyMed, CMS NADAC (data.medicaid.gov), and the CMS NPI Registry
 
 We do not sell or rent personal information, and we do not share it for cross-context behavioral advertising.
@@ -80,6 +91,7 @@ All communication between the app and our server is encrypted with HTTPS. Admini
 - **Reviews:** kept until we no longer need them to respond to and improve the app, or until you ask us to delete them.
 - **Data-quality reports and aggregate counts:** kept to maintain catalog accuracy and service statistics. They contain no information about who sent them.
 - **Browser push subscriptions:** kept until you unsubscribe or your browser's push service reports the subscription as expired.
+- **Caregiver Plus subscription records:** kept by Google Play and RevenueCat for as long as they need them to manage your subscription and meet their legal obligations. Our server has no copy.
 
 To ask us to delete a review or ask about your data, email **support@danglingdicestudios.com**. Because we do not have accounts and most server data is not linked to any person, we may not be able to identify data that belongs to you. If you tell us roughly when you sent a review and what it said, we will find and delete it.
 

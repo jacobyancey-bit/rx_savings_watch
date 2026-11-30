@@ -8,6 +8,9 @@ import 'services/subscription_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Plus Jakarta Sans is bundled in assets/google_fonts/. Never fetch fonts from Google at runtime:
+  // that would send the user's IP to a third party the privacy policy doesn't list.
+  GoogleFonts.config.allowRuntimeFetching = false;
   runApp(const RxSavingsWatchApp());
 }
 

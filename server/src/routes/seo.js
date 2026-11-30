@@ -81,8 +81,27 @@ function renderLayout({ title, description, canonicalUrl, jsonLd, bodyHtml }) {
     .muted { color: var(--muted); font-size: 14px; }
     .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
     .dir-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-    .dir-item { display: block; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; text-decoration: none; color: var(--text); }
+    .dir-item { display: block; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; text-decoration: none; color: var(--text); transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
     .dir-item:hover { border-color: var(--teal); }
+    .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 14px; flex-wrap: wrap; }
+    .breadcrumb a { color: var(--teal); text-decoration: none; font-weight: 600; }
+    .breadcrumb a:hover { text-decoration: underline; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .micro { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .meta-cell dt { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 2px; }
+    .meta-cell dd { margin: 0; font-weight: 600; font-size: 14px; color: var(--text); font-variant-numeric: tabular-nums; }
+    .table-wrap { overflow-x: auto; margin-top: 12px; border: 1px solid var(--border); border-radius: 6px; }
+    table.data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table.data-table th { text-align: left; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    table.data-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: top; }
+    table.data-table tbody tr:last-child td { border-bottom: 0; }
+    table.data-table tr.best-row td { background: #ECFDF5; }
+    table.data-table tr.best-row td:first-child { border-left: 4px solid var(--teal); padding-left: 8px; }
+    table.data-table td.num, table.data-table th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .event-list { list-style: none; margin: 10px 0 0; padding: 0; }
+    .event-list li { padding: 10px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+    .event-list li:last-child { border-bottom: 0; padding-bottom: 0; }
     footer { max-width: 1040px; margin: 0 auto; padding: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12.5px; text-align: center; }
   </style>
 </head>
@@ -144,7 +163,75 @@ function createSeoRouter(db) {
     ORDER BY LOWER(COALESCE(NULLIF(TRIM(d.brand_name), ''), d.generic_name)) ASC
   `);
 
-  const getMarketRowsStmt = db.prepare('SELECT * FROM market_availability WHERE drug_id = ?');
+  const getMarketRowsStmt = db.prepare(`
+    SELECT * FROM market_availability
+    WHERE drug_id = ?
+    ORDER BY
+      CASE WHEN nadac_per_unit IS NOT NULL THEN 0 ELSE 1 END ASC,
+      nadac_per_unit ASC,
+      nadac_effective_date DESC
+  `);
+
+  const getGenericStatusStmt = db.prepare(`
+    SELECT source, application_number, applicant, approval_date, is_approved_generic,
+           te_code, biosimilar_status, exclusivity_expiry_date, patent_expiry_date
+    FROM generic_status
+    WHERE drug_id = ?
+    ORDER BY is_approved_generic DESC, approval_date ASC
+  `);
+
+  const getShortagesStmt = db.prepare(`
+    SELECT status, dosage_form, reason, shortage_start_date, shortage_resolved_date
+    FROM drug_shortages
+    WHERE drug_id = ?
+    ORDER BY CASE WHEN status = 'Current' THEN 0 ELSE 1 END ASC, shortage_start_date DESC
+    LIMIT 6
+  `);
+
+  const getAlertEventsStmt = db.prepare(`
+    SELECT event_type, signal_summary, detected_at
+    FROM alert_events
+    WHERE drug_id = ?
+    ORDER BY detected_at DESC
+    LIMIT 6
+  `);
+
+  /**
+   * Selects up to `limit` related drugs for internal linking across /medications/:slug pages.
+   * Prioritizes shared active ingredient, same drug_type/route/dosage_form, and same watch status.
+   */
+  function selectRelatedDrugs(current, allDrugs, limit = 8) {
+    const currentSlug = drugSlug(current);
+    const currentIng = String(current.active_ingredient || current.generic_name || '').trim().toLowerCase();
+    const currentRoot = currentIng.split(/[\s,/]+/)[0] || '';
+    const currentHasGen = Boolean(current.has_approved_generic && current.has_commercial_generic);
+
+    const seen = new Set([currentSlug]);
+    const scored = [];
+
+    for (const d of allDrugs) {
+      const slug = drugSlug(d);
+      if (seen.has(slug)) continue;
+      seen.add(slug);
+
+      const ing = String(d.active_ingredient || d.generic_name || '').trim().toLowerCase();
+      const root = ing.split(/[\s,/]+/)[0] || '';
+      const hasGen = Boolean(d.has_approved_generic && d.has_commercial_generic);
+
+      let score = 0;
+      if (currentIng && ing && ing === currentIng) score += 12;
+      else if (currentRoot && currentRoot.length >= 4 && root === currentRoot) score += 8;
+      if (current.drug_type && d.drug_type === current.drug_type) score += 3;
+      if (current.route && d.route && d.route.toLowerCase() === current.route.toLowerCase()) score += 2;
+      if (current.dosage_form && d.dosage_form && d.dosage_form.toLowerCase() === current.dosage_form.toLowerCase()) score += 2;
+      if (hasGen === currentHasGen) score += 1;
+
+      scored.push({ drug: d, slug, score });
+    }
+
+    scored.sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug));
+    return scored.slice(0, limit);
+  }
 
   // Strict CSP for server-rendered medication pages: no executable scripts at all
   // (JSON-LD data blocks are not executed and are unaffected).
@@ -304,18 +391,175 @@ function createSeoRouter(db) {
 
     // Strength-matched NADAC comparison only (same strength, form & pricing unit) — never averages
     // across strengths, so the displayed gap cannot be inflated by mismatched products.
+    const marketRows = getMarketRowsStmt.all(drug.id);
+    const genericRows = getGenericStatusStmt.all(drug.id);
+    const shortageRows = getShortagesStmt.all(drug.id);
+    const alertRows = getAlertEventsStmt.all(drug.id);
+    const related = selectRelatedDrugs(drug, getDrugList().drugs, 8);
+
     const pricingLines = [];
-    const matched = calculateMatchedSavings(getMarketRowsStmt.all(drug.id), { brandName: drug.brand_name });
+    const matched = calculateMatchedSavings(marketRows, { brandName: drug.brand_name });
     if (matched.brandPrice != null && matched.genericPrice != null) {
       const strengthLabel = describeMatchedKey(matched.matchedKey);
       pricingLines.push(`<div><strong>Compared strength:</strong> ${escapeHtml(strengthLabel)}</div>`);
-      pricingLines.push(`<div><strong>Brand Acquisition Benchmark (CMS NADAC):</strong> $${matched.brandPrice.toFixed(2)} / unit</div>`);
-      pricingLines.push(`<div><strong>Generic Acquisition Benchmark (CMS NADAC):</strong> $${matched.genericPrice.toFixed(2)} / unit</div>`);
+      pricingLines.push(`<div><strong>Brand Acquisition Benchmark (CMS NADAC):</strong> <span class="mono">$${matched.brandPrice.toFixed(2)}</span> / unit</div>`);
+      pricingLines.push(`<div><strong>Generic Acquisition Benchmark (CMS NADAC):</strong> <span class="mono">$${matched.genericPrice.toFixed(2)}</span> / unit</div>`);
       if (matched.savingsPct > 0) {
-        pricingLines.push(`<div><strong>Brand vs. Generic Acquisition Gap (same strength):</strong> ~${Math.round(matched.savingsPct)}%</div>`);
+        pricingLines.push(`<div><strong>Brand vs. Generic Acquisition Gap (same strength):</strong> <span class="mono">~${Math.round(matched.savingsPct)}%</span></div>`);
       }
       pricingLines.push(`<div class="muted" style="font-size:12px;">NADAC is the average price pharmacies pay to acquire a drug, not the price you pay. Your actual cost depends on your pharmacy and coverage.</div>`);
     }
+
+    // FDA Orange Book / Purple Book generic approvals, patent & exclusivity timeline
+    const approvedGenerics = genericRows.filter((r) => Number(r.is_approved_generic) === 1);
+    const earliestGenericDate = approvedGenerics
+      .map((r) => r.approval_date)
+      .filter(Boolean)
+      .sort()[0] || null;
+    const teCodes = [...new Set(approvedGenerics.map((r) => r.te_code).filter(Boolean))];
+    const applicants = [...new Set(approvedGenerics.map((r) => r.applicant).filter(Boolean))].slice(0, 5);
+    const patentDates = genericRows.map((r) => r.patent_expiry_date).filter(Boolean).sort();
+    const exclusivityDates = genericRows.map((r) => r.exclusivity_expiry_date).filter(Boolean).sort();
+    const latestPatentDate = patentDates.length ? patentDates[patentDates.length - 1] : null;
+    const latestExclusivityDate = exclusivityDates.length ? exclusivityDates[exclusivityDates.length - 1] : null;
+    const isBiologic = drug.drug_type === 'biologic';
+    const fdaBookLabel = isBiologic ? 'FDA Purple Book (Biologics / Biosimilars)' : 'FDA Orange Book (Small-Molecule Generics)';
+
+    const fdaNotesHtml = (() => {
+      const items = [];
+      if (approvedGenerics.length > 0) {
+        items.push(`<li><strong>Approved ${isBiologic ? 'biosimilars' : 'generics'} on file:</strong> <span class="mono">${approvedGenerics.length}</span> FDA application${approvedGenerics.length === 1 ? '' : 's'}${earliestGenericDate ? ` (earliest approval: <span class="mono">${escapeHtml(earliestGenericDate)}</span>)` : ''}.</li>`);
+        if (teCodes.length > 0) {
+          items.push(`<li><strong>Therapeutic Equivalence (TE) rating:</strong> <span class="mono">${escapeHtml(teCodes.join(', '))}</span>${teCodes.some((c) => c.startsWith('A')) ? ' — FDA A-rated generics are therapeutically equivalent to the reference brand.' : '.'}</li>`);
+        }
+        if (applicants.length > 0) {
+          items.push(`<li><strong>FDA-approved generic manufacturers:</strong> ${escapeHtml(applicants.join(', '))}${approvedGenerics.length > applicants.length ? ', and others' : ''}.</li>`);
+        }
+      } else {
+        items.push(`<li><strong>Generic watch status:</strong> No commercial FDA-approved ${isBiologic ? 'biosimilar' : 'generic'} is currently listed in our ${escapeHtml(fdaBookLabel)} feed for ${escapeHtml(displayName)}.</li>`);
+      }
+      if (latestPatentDate) {
+        items.push(`<li><strong>Latest listed FDA patent expiration:</strong> <span class="mono">${escapeHtml(latestPatentDate)}</span> (patents and litigation can shift actual generic entry dates).</li>`);
+      }
+      if (latestExclusivityDate) {
+        items.push(`<li><strong>Latest listed FDA exclusivity expiration:</strong> <span class="mono">${escapeHtml(latestExclusivityDate)}</span>.</li>`);
+      }
+      if (drug.dosage_options) {
+        items.push(`<li><strong>Tracked strengths / forms:</strong> ${escapeHtml(drug.dosage_options)}.</li>`);
+      }
+      return items.length > 0
+        ? `<ul style="margin:8px 0 0;padding-left:18px;display:grid;gap:6px;font-size:14px;">${items.join('')}</ul>`
+        : '';
+    })();
+
+    // Tabular CMS NADAC & NDC acquisition cost table (deduplicated by NDC, up to 8 rows)
+    const nadacRows = [];
+    const seenNdcs = new Set();
+    for (const r of marketRows) {
+      if (r.nadac_per_unit == null) continue;
+      if (seenNdcs.has(r.ndc)) continue;
+      seenNdcs.add(r.ndc);
+      nadacRows.push(r);
+      if (nadacRows.length >= 8) break;
+    }
+    const lowestGenericNadac = nadacRows
+      .filter((r) => ['ANDA', 'AUTHORIZED_GENERIC', 'BIOSIMILAR'].includes(String(r.marketing_category || '').toUpperCase()))
+      .reduce((min, r) => (min == null || r.nadac_per_unit < min ? r.nadac_per_unit : min), null);
+
+    const nadacTableHtml = nadacRows.length > 0
+      ? `
+        <div class="card">
+          <div class="micro">CMS Medicaid NADAC Acquisition Benchmarks</div>
+          <h2 style="margin-top:4px;">Recorded NDC Pharmacy Acquisition Costs for ${escapeHtml(displayName)}</h2>
+          <p class="muted" style="margin-top:0;">National Average Drug Acquisition Cost (NADAC) reflects what retail pharmacies pay to acquire each NDC package before dispensing fees, insurance copays, or cash discounts.</p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>NDC</th>
+                  <th>Category</th>
+                  <th>Labeler / Package</th>
+                  <th class="num">NADAC / Unit</th>
+                  <th class="num">Effective Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${nadacRows.map((r) => {
+                  const cat = String(r.marketing_category || '').toUpperCase();
+                  const isGenRow = ['ANDA', 'AUTHORIZED_GENERIC', 'BIOSIMILAR'].includes(cat);
+                  const isBest = isGenRow && lowestGenericNadac != null && r.nadac_per_unit === lowestGenericNadac;
+                  const unitLabel = r.pricing_unit ? ` / ${escapeHtml(r.pricing_unit)}` : '';
+                  const desc = [r.labeler_name, r.package_description].filter(Boolean).join(' — ') || 'Commercial NDC';
+                  return `<tr${isBest ? ' class="best-row"' : ''}>
+                    <td class="mono">${escapeHtml(r.ndc)}</td>
+                    <td><span class="pill ${isGenRow ? 'pill-green' : 'pill-slate'}">${escapeHtml(cat || 'NDC')}</span></td>
+                    <td>${escapeHtml(desc)}</td>
+                    <td class="num">$${Number(r.nadac_per_unit).toFixed(4)}${unitLabel}</td>
+                    <td class="num">${escapeHtml(r.nadac_effective_date || '—')}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `
+      : '';
+
+    // FDA Supply Shortages & Recent Alert Events timeline
+    const timelineItems = [];
+    for (const s of shortageRows) {
+      const badgeClass = s.status === 'Current' ? 'pill-amber' : 'pill-slate';
+      const detail = [s.dosage_form, s.reason].filter(Boolean).join(' — ') || 'FDA Drug Shortage entry';
+      const dateLabel = s.status === 'Resolved' && s.shortage_resolved_date
+        ? `Resolved ${s.shortage_resolved_date}`
+        : (s.shortage_start_date ? `Started ${s.shortage_start_date}` : s.status);
+      timelineItems.push(`<li>
+        <div><span class="pill ${badgeClass}">FDA Shortage: ${escapeHtml(s.status)}</span> <span style="margin-left:6px;">${escapeHtml(detail)}</span></div>
+        <span class="mono muted" style="font-size:12px;">${escapeHtml(dateLabel)}</span>
+      </li>`);
+    }
+    for (const a of alertRows) {
+      const dateStr = String(a.detected_at || '').split(' ')[0].split('T')[0];
+      timelineItems.push(`<li>
+        <div><span class="pill pill-green">${escapeHtml(String(a.event_type || '').replace(/_/g, ' '))}</span> <span style="margin-left:6px;">${escapeHtml(a.signal_summary)}</span></div>
+        <span class="mono muted" style="font-size:12px;">${escapeHtml(dateStr)}</span>
+      </li>`);
+    }
+    const timelineHtml = timelineItems.length > 0
+      ? `
+        <div class="card">
+          <div class="micro">FDA &amp; Market Monitoring Log</div>
+          <h2 style="margin-top:4px;">Supply Shortages &amp; Price History Events</h2>
+          <ul class="event-list">${timelineItems.join('')}</ul>
+        </div>
+      `
+      : '';
+
+    // Related Medications internal link grid
+    const relatedHtml = related.length > 0
+      ? `
+        <div class="card">
+          <div class="micro">Related Medications</div>
+          <h2 style="margin-top:4px;">Compare Related Prescriptions &amp; Generic Status</h2>
+          <div class="dir-grid" style="margin-top:12px;">
+            ${related.map(({ drug: rd, slug: rSlug }) => {
+              const rName = (rd.brand_name && rd.brand_name.trim()) ? rd.brand_name.trim() : rd.generic_name;
+              const rHasGen = Boolean(rd.has_approved_generic && rd.has_commercial_generic);
+              const rPill = rHasGen
+                ? '<span class="pill pill-green">Generic</span>'
+                : '<span class="pill pill-slate">Brand Watch</span>';
+              return `<a class="dir-item" href="/medications/${encodeURIComponent(rSlug)}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                  <strong>${escapeHtml(rName)}</strong>
+                  ${rPill}
+                </div>
+                <div class="muted" style="font-size:13px;">${escapeHtml(rd.generic_name || '')}</div>
+              </a>`;
+            }).join('')}
+          </div>
+        </div>
+      `
+      : '';
 
     const partnerButtons = partners.map(p => {
       const label = p.price_hint ? `${p.label} (${p.price_hint})` : p.label;
@@ -323,11 +567,10 @@ function createSeoRouter(db) {
     }).join('\n');
 
     const title = `${displayName} (${drug.generic_name}) — Generic Availability, Cash Prices & Refill Tracker | Rx Savings Watch`;
-    const description = `Check whether a generic for ${displayName} (${drug.generic_name}) is available, compare cash-pay pharmacy coupons, and track refills privately with zero login.`;
+    const description = `Check FDA generic availability${latestPatentDate ? `, patent expiry (${latestPatentDate})` : ''}, CMS NADAC pharmacy acquisition benchmarks, and cash-pay coupons for ${displayName} (${drug.generic_name}).`;
     const canonicalUrl = `${SITE_ORIGIN}/medications/${encodeURIComponent(drugSlug(drug))}`;
 
-    const jsonLd = {
-      '@context': 'https://schema.org',
+    const drugLd = {
       '@type': 'Drug',
       name: displayName,
       nonProprietaryName: drug.generic_name,
@@ -338,6 +581,24 @@ function createSeoRouter(db) {
         codingSystem: 'RxNorm',
       },
     };
+    if (drug.active_ingredient) drugLd.activeIngredient = drug.active_ingredient;
+    if (drug.dosage_form) drugLd.dosageForm = drug.dosage_form;
+    if (drug.route) drugLd.administrationRoute = drug.route;
+
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        drugLd,
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Rx Savings Watch', item: `${SITE_ORIGIN}/` },
+            { '@type': 'ListItem', position: 2, name: 'Medication Directory', item: `${SITE_ORIGIN}/medications` },
+            { '@type': 'ListItem', position: 3, name: displayName, item: canonicalUrl },
+          ],
+        },
+      ],
+    };
 
     const html = renderLayout({
       title,
@@ -345,10 +606,36 @@ function createSeoRouter(db) {
       canonicalUrl,
       jsonLd,
       bodyHtml: `
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Rx Savings Watch</a>
+          <span aria-hidden="true">/</span>
+          <a href="/medications">Medication Directory</a>
+          <span aria-hidden="true">/</span>
+          <span>${escapeHtml(displayName)}</span>
+        </nav>
+
         <div class="card">
           <div>${statusBadge}${shortageBadge}</div>
           <h1>${escapeHtml(displayName)}</h1>
           <div class="muted">${escapeHtml(drug.generic_name || '')}${drug.strength ? ` • ${escapeHtml(drug.strength)}` : ''}</div>
+          <dl class="meta-grid">
+            <div class="meta-cell">
+              <dt>RxNorm RXCUI</dt>
+              <dd class="mono">${escapeHtml(drug.rxcui || '—')}</dd>
+            </div>
+            <div class="meta-cell">
+              <dt>Drug Class / Type</dt>
+              <dd>${isBiologic ? 'Biologic (Purple Book)' : 'Small Molecule (Orange Book)'}</dd>
+            </div>
+            <div class="meta-cell">
+              <dt>Route / Form</dt>
+              <dd>${escapeHtml([drug.route, drug.dosage_form].filter(Boolean).join(' • ') || 'Prescription')}</dd>
+            </div>
+            <div class="meta-cell">
+              <dt>${hasGeneric ? 'Earliest Generic Approval' : 'Listed Patent Expiry'}</dt>
+              <dd class="mono">${escapeHtml(hasGeneric ? (earliestGenericDate || 'FDA Approved') : (latestPatentDate || 'Monitoring'))}</dd>
+            </div>
+          </dl>
           <div class="btn-row" style="margin-top:16px;">
             <a class="btn" href="/">Track Refills &amp; Alerts in Free App</a>
             <a class="btn-outline" href="/medications">All Medications</a>
@@ -357,13 +644,16 @@ function createSeoRouter(db) {
 
         <div class="grid">
           <div class="card">
-            <h2>Generic Option &amp; Pharmacy Guidance</h2>
+            <div class="micro">${escapeHtml(fdaBookLabel)}</div>
+            <h2 style="margin-top:4px;">Generic Status, Patent &amp; Pharmacy Guidance</h2>
             <p>${escapeHtml(genericGuidance)}</p>
-            ${pricingLines.length > 0 ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:6px;">${pricingLines.join('')}</div>` : ''}
+            ${fdaNotesHtml}
+            ${pricingLines.length > 0 ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">${pricingLines.join('')}</div>` : ''}
           </div>
 
           <div class="card">
-            <h2>Compare Cash &amp; Pharmacy Prices</h2>
+            <div class="micro">Cash-Pay Pharmacy Options</div>
+            <h2 style="margin-top:4px;">Compare Cash &amp; Pharmacy Prices</h2>
             <p class="muted">Free cash-pay prices and retail pharmacy coupons for ${escapeHtml(displayName)} (no account required):</p>
             <div class="btn-row">
               ${partnerButtons || '<a class="btn" href="/">Open App to Check Prices</a>'}
@@ -371,6 +661,10 @@ function createSeoRouter(db) {
             <p class="muted" style="font-size:12px;margin-top:14px;">Cash-pay discounts only — not insurance. Clicking an external link opens that pharmacy's site under its own privacy policy.</p>
           </div>
         </div>
+
+        ${nadacTableHtml}
+        ${timelineHtml}
+        ${relatedHtml}
       `,
     });
 

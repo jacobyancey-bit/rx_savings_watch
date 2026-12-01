@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm, buildNadacQueryTokens } = require('../src/ingestion/live_feeds');
+const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm, buildNadacQueryTokens, resolveCanonicalDosageForm } = require('../src/ingestion/live_feeds');
 const { evaluateGenericAvailability, calculateMatchedSavings } = require('../src/detector/rules');
 
 const ADDERALL_XR = {
@@ -420,4 +420,48 @@ test('form-aware brand rows: unmarked own-brand CMS NADAC rows (Cymbalta, Jornay
   assert.equal(matchesNadacIngredientProfile('DEPAKOTE ER 500 MG TABLET (Brand)', DEPAKOTE.generic_name, true, { drug: DEPAKOTE }), false);
   assert.equal(matchesNadacIngredientProfile('AMBIEN CR 12.5 MG TABLET (Brand)', AMBIEN.generic_name, true, { drug: AMBIEN }), false);
   assert.equal(matchesNadacIngredientProfile('FOCALIN 10 MG TABLET (Brand)', FOCALIN_XR.generic_name, true, { drug: FOCALIN_XR }), false);
+});
+
+test('RxNorm picker stability: "Depakote" -> DR tablet, "Depakote Sprinkle" -> DR capsule, and Humira is stable across paths and concept ordering', () => {
+  // Exact real RxNav concept order for Depakote (Sprinkle capsule 1099598 appears BEFORE the 3 DR tablets)
+  const depakoteRx = [
+    { rxcui: '1099565', name: '24 HR divalproex sodium 250 MG Extended Release Oral Tablet [Depakote]' },
+    { rxcui: '1099571', name: '24 HR divalproex sodium 500 MG Extended Release Oral Tablet [Depakote]' },
+    { rxcui: '1099598', name: 'divalproex sodium 125 MG Delayed Release Oral Capsule [Depakote]' },
+    { rxcui: '1099626', name: 'divalproex sodium 125 MG Delayed Release Oral Tablet [Depakote]' },
+    { rxcui: '1099679', name: 'divalproex sodium 250 MG Delayed Release Oral Tablet [Depakote]' },
+    { rxcui: '1099871', name: 'divalproex sodium 500 MG Delayed Release Oral Tablet [Depakote]' },
+  ];
+
+  const pickedDepakote = filterRxNormConcepts(depakoteRx, {
+    brandName: 'Depakote',
+    expectedIngredients: ['divalproex'],
+  });
+  assert.equal(extractRxNormDosageForm(pickedDepakote[0].name), 'delayed release oral tablet');
+
+  const pickedSprinkle = filterRxNormConcepts(depakoteRx, {
+    brandName: 'Depakote Sprinkle',
+    expectedIngredients: ['divalproex'],
+  });
+  assert.equal(extractRxNormDosageForm(pickedSprinkle[0].name), 'delayed release oral capsule');
+  assert.equal(pickedSprinkle[0].rxcui, '1099598');
+
+  // Humira: must resolve to the exact same form regardless of RxNav ordering OR OpenFDA "kit" seed
+  const humiraRxOrderA = [
+    { rxcui: '1655728', name: '0.8 ML adalimumab 50 MG/ML Auto-Injector [Humira]' },
+    { rxcui: '1726846', name: '0.4 ML adalimumab 100 MG/ML Prefilled Syringe [Humira]' },
+    { rxcui: '1872980', name: '0.4 ML adalimumab 100 MG/ML Auto-Injector [Humira]' },
+  ];
+  const humiraRxOrderB = [...humiraRxOrderA].reverse();
+
+  const hA = filterRxNormConcepts(humiraRxOrderA, { brandName: 'Humira', expectedIngredients: ['adalimumab'] });
+  const hB = filterRxNormConcepts(humiraRxOrderB, { brandName: 'Humira', expectedIngredients: ['adalimumab'] });
+  assert.equal(extractRxNormDosageForm(hA[0].name), 'auto-injector');
+  assert.equal(extractRxNormDosageForm(hB[0].name), 'auto-injector');
+  assert.equal(hA[0].rxcui, hB[0].rxcui);
+
+  // discoverAndIngestDrug passes OpenFDA "kit", ingestLiveDrug passes null -> both must produce "auto-injector"
+  assert.equal(resolveCanonicalDosageForm({ dosage_form: 'auto-injector' }, 'kit'), 'auto-injector');
+  assert.equal(resolveCanonicalDosageForm({ dosage_form: 'auto-injector' }, null), 'auto-injector');
+  assert.equal(resolveCanonicalDosageForm(null, 'kit'), 'kit');
 });

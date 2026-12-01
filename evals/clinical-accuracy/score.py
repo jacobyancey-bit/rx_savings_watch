@@ -74,8 +74,27 @@ def _percentile(values: list[float], p: float) -> float | None:
     return round(ordered[k], 2)
 
 
-def score_run(cases: list[dict], records: list[dict]) -> tuple[dict, list[dict]]:
+def _record_dosage_form(rec: dict | None) -> str | None:
+    if not rec:
+        return None
+    check_drug = rec.get("check_drug") or {}
+    df = check_drug.get("dosage_form")
+    if not df:
+        top = rec.get("top_drugs") or []
+        if top:
+            df = top[0].get("dosage_form")
+    return str(df).strip().lower() if df else None
+
+
+def score_run(
+    cases: list[dict],
+    records: list[dict],
+    baseline_records: list[dict] | None = None,
+    allowed_form_changes: set[str] | None = None,
+) -> tuple[dict, list[dict]]:
     by_id = {r["id"]: r for r in records}
+    base_by_id = {r["id"]: r for r in (baseline_records or [])}
+    allowed_changes = set(allowed_form_changes or ())
 
     categories: dict[str, dict[str, int]] = {}
     search_top1_hits = 0
@@ -92,6 +111,7 @@ def score_run(cases: list[dict], records: list[dict]) -> tuple[dict, list[dict]]
     pricing_valid = 0
     pricing_stale = 0
     wrong_drug_unscored = 0
+    dosage_form_drift = 0
 
     search_latencies: list[float] = []
     check_latencies: list[float] = []
@@ -204,6 +224,15 @@ def score_run(cases: list[dict], records: list[dict]) -> tuple[dict, list[dict]]
                         pricing_stale += 1
                         issues.append(f"stale_price({pricing.get('generic_nadac_as_of')},{age}d)")
 
+        # Stability check: fail if a drug's dosage_form drifts between two runs without
+        # an explicit code-change allowlist entry (e.g. Depakote flipping to Sprinkle capsule).
+        if cid in base_by_id and cid not in allowed_changes:
+            prev_df = _record_dosage_form(base_by_id[cid])
+            curr_df = _record_dosage_form(rec)
+            if prev_df and curr_df and prev_df != curr_df:
+                dosage_form_drift += 1
+                issues.append(f"dosage_form_drift({prev_df}->{curr_df})")
+
         if not issues:
             cat_bucket["passed"] += 1
         else:
@@ -257,6 +286,7 @@ def score_run(cases: list[dict], records: list[dict]) -> tuple[dict, list[dict]]
             "max_age_days": MAX_PRICE_AGE_DAYS,
         },
         "wrong_drug_unscored": wrong_drug_unscored,
+        "dosage_form_drift": dosage_form_drift,
         "latency_ms": {
             "search_p50": _percentile(search_latencies, 50),
             "search_p95": _percentile(search_latencies, 95),
@@ -273,11 +303,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Score Rx Savings Watch clinical accuracy eval run")
     parser.add_argument("jsonl", type=Path, help="Input JSONL produced by run.py")
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
+    parser.add_argument("--baseline", type=Path, default=None, help="Prior JSONL run to detect unexplained dosage_form drift")
+    parser.add_argument("--allow-form-change", action="append", default=[], help="Case ID whose dosage_form change is expected")
     args = parser.parse_args()
 
     cases = json.loads(args.cases.read_text(encoding="utf-8"))
     records = [json.loads(line) for line in args.jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
-    summary, review_rows = score_run(cases, records)
+    baseline_records = (
+        [json.loads(line) for line in args.baseline.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if args.baseline else None
+    )
+    summary, review_rows = score_run(cases, records, baseline_records=baseline_records, allowed_form_changes=set(args.allow_form_change))
 
     scored_path = args.jsonl.with_suffix(".scored.json")
     review_path = args.jsonl.with_suffix(".review.csv")

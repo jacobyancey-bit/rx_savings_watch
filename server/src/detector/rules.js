@@ -76,6 +76,7 @@ function isSameCompany(a, b) {
 }
 
 const ER_MARKER_REGEX = /\b(ER|XR|XL|SR|CR|LA|CD|ER24|EXTENDED|SUSTAINED|CONTROLLED|PROLONGED|24HR|12HR)\b/i;
+const DR_MARKER_REGEX = /\b(DR|EC|DELAYED|ENTERIC)\b/i;
 const INSULIN_CONC_300_REGEX = /\b(U300|300\s*(?:UNIT(?:S)?|UNT)(?:\s*\/\s*ML)?)\b/i;
 const INSULIN_CONC_200_REGEX = /\b(U200|200\s*(?:UNIT(?:S)?|UNT)(?:\s*\/\s*ML)?)\b/i;
 const INSULIN_CONC_100_REGEX = /\b(U100|100\s*(?:UNIT(?:S)?|UNT)(?:\s*\/\s*ML)?)\b/i;
@@ -120,18 +121,24 @@ function matchesDrugFormAndConcentration(description, drug) {
     }
   }
 
-  // 2. Release-type check (Extended Release vs Immediate Release)
+  // 2. Release-type check: ER, DR, and IR are three distinct classes (never interchangeable)
   const drugIsEr =
     ER_MARKER_REGEX.test(brand) ||
     /\b(EXTENDED|SUSTAINED|CONTROLLED|PROLONGED)\s+RELEASE\b/i.test(dosageForm);
+  const drugIsDr =
+    !drugIsEr &&
+    (DR_MARKER_REGEX.test(brand) || /\b(DELAYED|ENTERIC)\b/i.test(dosageForm));
   const drugIsIrSolid =
     !drugIsEr &&
-    /\b(TABLET|CAPSULE)\b/i.test(dosageForm) &&
-    !/\b(DELAYED|EXTENDED|SUSTAINED|CONTROLLED)\b/i.test(dosageForm);
+    !drugIsDr &&
+    /\b(TABLET|CAPSULE)\b/i.test(dosageForm);
 
   const candIsEr = ER_MARKER_REGEX.test(desc);
+  const candIsDr = !candIsEr && DR_MARKER_REGEX.test(desc);
+
   if (drugIsEr && !candIsEr) return false;
-  if (drugIsIrSolid && candIsEr) return false;
+  if (drugIsDr && !candIsDr) return false;
+  if (drugIsIrSolid && (candIsEr || candIsDr)) return false;
 
   return true;
 }
@@ -325,7 +332,9 @@ function strengthFormKey(description) {
   if (unit === 'MCG') { value = value / 1000; unit = 'MG'; }
   if (unit === 'UNITS') unit = 'UNIT';
   const per = m[3] ? `/${m[4] || '1'}${m[5]}` : '';
-  let form = /\b(ER|XR|XL|SR|CR|ER24|EXTENDED|24HR|12HR)\b/.test(desc) ? 'er-' : '';
+  let form = /\b(ER|XR|XL|SR|CR|ER24|EXTENDED|24HR|12HR)\b/.test(desc)
+    ? 'er-'
+    : (DR_MARKER_REGEX.test(desc) ? 'dr-' : '');
   if (/TABLET|\bTAB\b/.test(desc)) form += 'tab';
   else if (/CAPSULE|\bCAP\b/.test(desc)) form += 'cap';
   else if (/SOLUTION|SUSP|SYRUP|ELIXIR/.test(desc)) form += 'liq';

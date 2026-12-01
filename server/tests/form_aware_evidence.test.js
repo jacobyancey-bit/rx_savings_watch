@@ -287,3 +287,76 @@ test('NADAC query narrowing: builds form/salt/multi-word tokens to avoid crowd-o
   });
   assert.ok(wellbutrinTokens.includes('%BUPROPION%ER%'));
 });
+
+test('form-aware release classes: DR matches DR only, ER matches ER only, IR matches IR only (Depakote DR vs Depakote ER)', () => {
+  const DEPAKOTE_DR = {
+    brand_name: 'Depakote',
+    generic_name: 'divalproex sodium',
+    dosage_form: 'delayed release oral tablet',
+  };
+  const DEPAKOTE_ER = {
+    brand_name: 'Depakote ER',
+    generic_name: 'divalproex sodium',
+    dosage_form: 'extended release oral tablet',
+  };
+  const PREDNISONE_IR = {
+    brand_name: null,
+    generic_name: 'prednisone',
+    dosage_form: 'oral tablet',
+  };
+
+  // Depakote ER rows must be rejected for Depakote (DR)
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SOD ER 500 MG TAB', DEPAKOTE_DR.generic_name, false, { drug: DEPAKOTE_DR }),
+    false
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('DEPAKOTE ER 500 MG TABLET (Brand)', DEPAKOTE_DR.generic_name, true, { drug: DEPAKOTE_DR }),
+    false
+  );
+  // Plain IR rows must also be rejected for Depakote (DR)
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SODIUM 500 MG TAB', DEPAKOTE_DR.generic_name, false, { drug: DEPAKOTE_DR }),
+    false
+  );
+  // Depakote DR rows match Depakote (DR)
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SOD DR 500 MG TAB', DEPAKOTE_DR.generic_name, false, { drug: DEPAKOTE_DR }),
+    true
+  );
+
+  // Reverse: Depakote DR rows must be rejected for Depakote ER
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SOD DR 500 MG TAB', DEPAKOTE_ER.generic_name, false, { drug: DEPAKOTE_ER }),
+    false
+  );
+  // Depakote ER rows match Depakote ER
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SOD ER 500 MG TAB', DEPAKOTE_ER.generic_name, false, { drug: DEPAKOTE_ER }),
+    true
+  );
+
+  // IR drug rejects DR rows (and matches IR rows)
+  assert.equal(
+    matchesNadacIngredientProfile('PREDNISONE DR 5 MG TABLET', PREDNISONE_IR.generic_name, false, { drug: PREDNISONE_IR }),
+    false
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('PREDNISONE 5 MG TABLET', PREDNISONE_IR.generic_name, false, { drug: PREDNISONE_IR }),
+    true
+  );
+
+  // RxNorm picker: Depakote (no ER suffix) prefers DR over ER when both exist, while Depakote ER prefers ER
+  const depakoteConcepts = [
+    { rxcui: '891878', name: '24 HR divalproex sodium 500 MG Extended Release Oral Tablet [Depakote]' },
+    { rxcui: '891881', name: 'divalproex sodium 500 MG Delayed Release Oral Tablet [Depakote]' },
+  ];
+  assert.equal(
+    filterRxNormConcepts(depakoteConcepts, { brandName: 'Depakote', expectedIngredients: ['divalproex'] })[0].rxcui,
+    '891881'
+  );
+  assert.equal(
+    filterRxNormConcepts(depakoteConcepts, { brandName: 'Depakote ER', expectedIngredients: ['divalproex'] })[0].rxcui,
+    '891878'
+  );
+});

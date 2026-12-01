@@ -180,8 +180,10 @@ function extractRxNormBrand(name) {
   return m ? m[1].trim().toLowerCase() : null;
 }
 
-const RXNORM_ER_CONCEPT_REGEX = /\b(extended release|sustained release|controlled release|delayed release|24 hr|16 hr|12 hr)\b/i;
-const BRAND_ER_REQUEST_REGEX = /\b(xr|er|cr|xl|la|sr|cd|dr|ec|extended|sustained|controlled|delayed|24hr)\b/i;
+const RXNORM_ER_CONCEPT_REGEX = /\b(extended release|sustained release|controlled release|24 hr|16 hr|12 hr)\b/i;
+const RXNORM_DR_CONCEPT_REGEX = /\b(delayed release|enteric coated)\b/i;
+const BRAND_ER_REQUEST_REGEX = /\b(xr|er|cr|xl|la|sr|cd|extended|sustained|controlled|24hr)\b/i;
+const BRAND_DR_REQUEST_REGEX = /\b(dr|ec|delayed|enteric)\b/i;
 
 function extractRxNormDosageForm(fullName) {
   if (!fullName) return null;
@@ -192,8 +194,8 @@ function extractRxNormDosageForm(fullName) {
 }
 
 /**
- * Filter an RxNorm conceptProperties list by exact brand (when provided), release type (IR vs ER),
- * and exact ingredient multiplicity.
+ * Filter an RxNorm conceptProperties list by exact brand (when provided), release class
+ * (ER vs DR vs IR — never interchangeable), and exact ingredient multiplicity.
  */
 function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients = [] } = {}) {
   if (!Array.isArray(concepts) || concepts.length === 0) return [];
@@ -202,11 +204,25 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   const expectedIsCombo = expected.length > 1 && !expectedIsMixedAmp;
   const brandLower = brandName ? brandName.trim().toLowerCase() : null;
   const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
+  const requestedDr = Boolean(!requestedEr && brandName && BRAND_DR_REQUEST_REGEX.test(brandName));
 
   const preferRelease = (list) => {
     if (list.length <= 1) return list;
-    const preferred = list.filter(p => RXNORM_ER_CONCEPT_REGEX.test(p.name || '') === requestedEr);
-    return preferred.length > 0 ? preferred : list;
+    if (requestedEr) {
+      const erOnly = list.filter(p => RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
+      return erOnly.length > 0 ? erOnly : list;
+    }
+    if (requestedDr) {
+      const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
+      return drOnly.length > 0 ? drOnly : list;
+    }
+    // Plain request (no ER/DR suffix): prefer IR first; if none exist (e.g. Depakote, Prilosec),
+    // prefer DR over ER so DR-only brands never accidentally pick their ER sibling.
+    const irOnly = list.filter(p => !RXNORM_ER_CONCEPT_REGEX.test(p.name || '') && !RXNORM_DR_CONCEPT_REGEX.test(p.name || ''));
+    if (irOnly.length > 0) return irOnly;
+    const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
+    if (drOnly.length > 0) return drOnly;
+    return list;
   };
 
   const matchesMultiplicity = (prop) => {

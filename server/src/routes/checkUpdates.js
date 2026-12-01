@@ -1,6 +1,6 @@
 const express = require('express');
 const config = require('../config');
-const { evaluateSubstitutionStatus, calculateMatchedSavings, evaluateGenericAvailability, distinctBrandName } = require('../detector/rules');
+const { evaluateSubstitutionStatus, calculateMatchedSavings, evaluateGenericAvailability, distinctBrandName, isBrandMarketRow } = require('../detector/rules');
 const { getDataFreshness } = require('../ingestion');
 
 /**
@@ -143,6 +143,14 @@ function createCheckUpdatesRouter(db) {
       const brandPrice = matchedSavings.brandPrice;
       const latestGenericPrice = matchedSavings.genericPrice;
       const estimatedSavingsPct = matchedSavings.savingsPct;
+      // Date of the newest generic pharmacy price, so clients and the eval can tell a
+      // current price from a stale one (CMS publishes NADAC weekly).
+      const brandForRows = distinctBrandName(drug);
+      const genericNadacAsOf = marketRows
+        .filter(m => m.source === 'cms_nadac' && m.nadac_effective_date && !isBrandMarketRow(m, brandForRows))
+        .map(m => m.nadac_effective_date)
+        .sort()
+        .pop() || null;
 
       const formattedAlerts = alertsSince.map(a => ({
         id: a.id,
@@ -189,7 +197,8 @@ function createCheckUpdatesRouter(db) {
         pricing: {
           brand_nadac_unit_price: brandPrice,
           generic_nadac_unit_price: latestGenericPrice,
-          estimated_savings_pct: estimatedSavingsPct
+          estimated_savings_pct: estimatedSavingsPct,
+          generic_nadac_as_of: genericNadacAsOf
         },
         has_active_shortage: activeShortages.length > 0,
         active_shortage_details: activeShortages.map(s => ({

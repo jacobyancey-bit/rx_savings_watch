@@ -162,7 +162,17 @@ function createDrugsRouter(db) {
     WHERE brand_name LIKE ? ESCAPE '\\'
        OR generic_name LIKE ? ESCAPE '\\'
        OR rxcui LIKE ? ESCAPE '\\'
-    ORDER BY LOWER(COALESCE(NULLIF(TRIM(brand_name), ''), generic_name)) ASC
+    -- Relevance first: exact name, then names starting with the query, then the query at the
+    -- start of a later word, then anywhere. Alphabetical alone ranked Nexium (esOMEPRAZOLE)
+    -- above Prilosec (omeprazole) for "omeprazole".
+    ORDER BY
+      CASE
+        WHEN LOWER(brand_name) = LOWER(?) OR LOWER(generic_name) = LOWER(?) THEN 0
+        WHEN brand_name LIKE ? ESCAPE '\\' OR generic_name LIKE ? ESCAPE '\\' THEN 1
+        WHEN brand_name LIKE ? ESCAPE '\\' OR generic_name LIKE ? ESCAPE '\\' THEN 2
+        ELSE 3
+      END ASC,
+      LOWER(COALESCE(NULLIF(TRIM(brand_name), ''), generic_name)) ASC
     LIMIT ? OFFSET ?
   `);
 
@@ -181,7 +191,13 @@ function createDrugsRouter(db) {
     const allowLive = rawLive !== false && rawLive !== 'false' && process.env.NODE_ENV !== 'test';
 
     const pattern = `%${escapeLike(query)}%`;
-    let drugs = searchDrugsStmt.all(pattern, pattern, pattern, limit, offset);
+    const prefix = `${escapeLike(query)}%`;
+    const wordPrefix = `% ${escapeLike(query)}%`;
+    let drugs = searchDrugsStmt.all(
+      pattern, pattern, pattern,
+      query, query, prefix, prefix, wordPrefix, wordPrefix,
+      limit, offset,
+    );
     let totalCount = countSearchDrugsStmt.get(pattern, pattern, pattern).total;
     let discoveredLive = false;
 

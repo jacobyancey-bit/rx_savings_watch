@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm } = require('../src/ingestion/live_feeds');
+const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm, buildNadacQueryTokens } = require('../src/ingestion/live_feeds');
 const { evaluateGenericAvailability, calculateMatchedSavings } = require('../src/detector/rules');
 
 const ADDERALL_XR = {
@@ -213,4 +213,77 @@ test('RxNorm concept picker: prefers IR Lyrica capsule over Lyrica CR extended-r
     extractRxNormDosageForm('16 HR amphetamine aspartate 6.25 MG / amphetamine sulfate 6.25 MG Extended Release Oral Capsule [Mydayis]'),
     'extended release oral capsule'
   );
+
+  // Generic-only IR drug (prednisone) prefers IR Oral Tablet over Delayed Release Oral Tablet
+  const predConcepts = [
+    { rxcui: '1298944', name: 'prednisone 5 MG Delayed Release Oral Tablet' },
+    { rxcui: '312615', name: 'prednisone 5 MG Oral Tablet' },
+  ];
+  const pickedPred = filterRxNormConcepts(predConcepts, {
+    brandName: null,
+    expectedIngredients: ['prednisone'],
+  });
+  assert.equal(pickedPred[0].rxcui, '312615');
+});
+
+test('form-aware: U300 glargine is rejected when strength uses RxNorm "100 unt/ml" or "100 unt" abbreviation, and biosimilar -YFGN U100 matches', () => {
+  for (const strength of ['100 unt/ml', '100 unt']) {
+    const lantusAfterReingest = {
+      brand_name: 'Lantus',
+      generic_name: 'insulin glargine',
+      dosage_form: 'injectable solution',
+      strength,
+      drug_type: 'biologic',
+    };
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE SOLOSTAR U300', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      false
+    );
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE MAX SOLO U300', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      false
+    );
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE 100 UNIT/ML PEN', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      true
+    );
+    // Real CMS NADAC biosimilar naming with FDA 4-letter suffix (-YFGN = Semglee)
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE-YFGN U100 PEN', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      true
+    );
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE-YFGN U100 VL', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      true
+    );
+  }
+  // Must NOT loosen small-molecule combo rejection (e.g. LISINOPRIL-HCTZ is a combo, not a biosimilar suffix)
+  assert.equal(
+    matchesNadacIngredientProfile('LISINOPRIL-HCTZ 20-12.5 MG TAB', 'lisinopril', false, {
+      drug: { brand_name: 'Zestril', generic_name: 'lisinopril', dosage_form: 'oral tablet', drug_type: 'small_molecule' },
+    }),
+    false
+  );
+});
+
+test('NADAC query narrowing: builds form/salt/multi-word tokens to avoid crowd-out', () => {
+  // Multi-word insulin uses full moiety instead of bare "INSULIN"
+  const glargineTokens = buildNadacQueryTokens('insulin glargine', 'insulin glargine', false, { drug: LANTUS });
+  assert.ok(glargineTokens.includes('%INSULIN GLARGINE%'));
+
+  // ER drug includes ER-narrowed token (Concerta)
+  const concertaTokens = buildNadacQueryTokens('methylphenidate hydrochloride', 'methylphenidate hydrochloride', false, { drug: CONCERTA });
+  assert.ok(concertaTokens.includes('%METHYLPHENIDATE%ER%'));
+
+  // Salt-qualified drug includes salt-narrowed token (Lopressor = metoprolol tartrate)
+  const lopressorTokens = buildNadacQueryTokens('metoprolol tartrate', 'metoprolol tartrate', false, {
+    drug: { brand_name: 'Lopressor', generic_name: 'metoprolol tartrate', dosage_form: 'oral tablet' },
+  });
+  assert.ok(lopressorTokens.includes('%METOPROLOL%TART%'));
+
+  // Unseen ER drug (Wellbutrin XL = bupropion hydrochloride, ER) also gets ER-narrowed token
+  const wellbutrinTokens = buildNadacQueryTokens('bupropion hydrochloride', 'bupropion hydrochloride', false, {
+    drug: { brand_name: 'Wellbutrin Xl', generic_name: 'bupropion hydrochloride', dosage_form: 'extended release oral tablet' },
+  });
+  assert.ok(wellbutrinTokens.includes('%BUPROPION%ER%'));
 });

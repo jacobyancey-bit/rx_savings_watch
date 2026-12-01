@@ -76,9 +76,9 @@ function isSameCompany(a, b) {
 }
 
 const ER_MARKER_REGEX = /\b(ER|XR|XL|SR|CR|LA|CD|ER24|EXTENDED|SUSTAINED|CONTROLLED|PROLONGED|24HR|12HR)\b/i;
-const INSULIN_CONC_300_REGEX = /\b(U300|300\s*UNIT(?:S)?\s*\/\s*ML)\b/i;
-const INSULIN_CONC_200_REGEX = /\b(U200|200\s*UNIT(?:S)?\s*\/\s*ML)\b/i;
-const INSULIN_CONC_100_REGEX = /\b(U100|100\s*UNIT(?:S)?\s*\/\s*ML)\b/i;
+const INSULIN_CONC_300_REGEX = /\b(U300|300\s*(?:UNIT(?:S)?|UNT)(?:\s*\/\s*ML)?)\b/i;
+const INSULIN_CONC_200_REGEX = /\b(U200|200\s*(?:UNIT(?:S)?|UNT)(?:\s*\/\s*ML)?)\b/i;
+const INSULIN_CONC_100_REGEX = /\b(U100|100\s*(?:UNIT(?:S)?|UNT)(?:\s*\/\s*ML)?)\b/i;
 const INHALED_INSULIN_REGEX = /\b(AFREZZA|INHALATION|INHALED|INHALER)\b/i;
 
 /**
@@ -314,7 +314,10 @@ function isBrandMarketRow(m, brandName = null) {
  * @param {string} description
  */
 function strengthFormKey(description) {
-  const desc = String(description || '').toUpperCase().replace(/\(BRAND\)/g, ' ');
+  const desc = String(description || '')
+    .toUpperCase()
+    .replace(/\(BRAND\)/g, ' ')
+    .replace(/\bU(100|200|300)\b/g, '$1 UNIT/ML');
   const m = desc.match(/(\d+(?:\.\d+)?)\s*(MG|MCG|UNIT|UNITS|%|G)\b(\s*\/\s*(\d+(?:\.\d+)?)?\s*(ML|ACTUAT|G))?/);
   if (!m) return null;
   let value = Number.parseFloat(m[1]);

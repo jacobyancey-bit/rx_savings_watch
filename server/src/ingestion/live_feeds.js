@@ -180,8 +180,8 @@ function extractRxNormBrand(name) {
   return m ? m[1].trim().toLowerCase() : null;
 }
 
-const RXNORM_ER_CONCEPT_REGEX = /\b(extended release|sustained release|controlled release|24 hr|16 hr|12 hr)\b/i;
-const BRAND_ER_REQUEST_REGEX = /\b(xr|er|cr|xl|la|sr|cd|extended|sustained|controlled|24hr)\b/i;
+const RXNORM_ER_CONCEPT_REGEX = /\b(extended release|sustained release|controlled release|delayed release|24 hr|16 hr|12 hr)\b/i;
+const BRAND_ER_REQUEST_REGEX = /\b(xr|er|cr|xl|la|sr|cd|dr|ec|extended|sustained|controlled|delayed|24hr)\b/i;
 
 function extractRxNormDosageForm(fullName) {
   if (!fullName) return null;
@@ -532,7 +532,7 @@ async function getLatestNadacDatasetId() {
 const ALLOW_DIFFERENT_SALT_FOR_NADAC = true;
 
 // CMS NADAC abbreviated salt & dosage/release/device modifiers that appear before the numeric strength.
-const NADAC_ABBREV_MODIFIER_REGEX = /\b(dr|er|xr|sr|cr|la|xl|cd|ec|ir|hfa|odt|otc|iv|im|sc|sq|sl|inj|tab|tabs|tablet|cap|caps|capsule|sol|soln|susp|syr|oint|crm|gel|lot|pat|pen|spr|inh|powd|pkt|chw|loz|supp|drops|brand|oral|topical|ophth|otic|nasal|mcr|macrocrystalline|flexpen|penfill|kwikpen|solostar|flextouch|max|solo|u300|u200|u100|jr|mag|succ|succnt|hbr|tart|besyl|pot|sod|calc|sulf|sul|phos|fum|mal|acet|citr|brom|chlor|oxal|mesyl|hyc|hyclate|hydrobromide|oxalate|hemifumarate|succinate|fumarate|maleate|besylate|tartrate|mesylate|calcium|magnesium|sodium|potassium|hydrochloride|dihydrochloride|hcl|sulfate|phosphate|acetate|citrate)\b/gi;
+const NADAC_ABBREV_MODIFIER_REGEX = /\b(dr|er|xr|sr|cr|la|xl|cd|ec|ir|hfa|odt|otc|iv|im|sc|sq|sl|inj|tab|tabs|tablet|cap|caps|capsule|sol|soln|susp|syr|oint|crm|gel|lot|pat|pen|vl|vial|spr|inh|powd|pkt|chw|loz|supp|drops|brand|oral|topical|ophth|otic|nasal|mcr|macrocrystalline|flexpen|penfill|kwikpen|solostar|flextouch|max|solo|u300|u200|u100|jr|mag|succ|succnt|hbr|tart|besyl|pot|sod|calc|sulf|sul|phos|fum|mal|acet|citr|brom|chlor|oxal|mesyl|hyc|hyclate|hydrobromide|oxalate|hemifumarate|succinate|fumarate|maleate|besylate|tartrate|mesylate|calcium|magnesium|sodium|potassium|hydrochloride|dihydrochloride|hcl|sulfate|phosphate|acetate|citrate)\b/gi;
 
 // Leading OTC store-brand / pediatric prefixes that CMS NADAC prepends before the drug name.
 const NADAC_LEADING_PREFIX_REGEX = /^(?:gnp|gs|ft|qc|hm|sm|ra|eq|sb|cvs|walgreens|children|childrens|child|infant|infants|adult|adults)\s+/i;
@@ -616,11 +616,20 @@ function matchesNadacIngredientProfile(
   if (expected.length === 0) return true;
 
   // Portion of the description before the first numeric strength token
-  const namePart = desc.split(/\s+\d/)[0] || desc;
+  let namePart = desc.split(/\s+\d/)[0] || desc;
 
   if (isMixedAmphetamineSet(expected)) {
     const parts = namePart.split(/[-\/]/).map(normalizeNadacPart).filter(Boolean);
     return isMixedAmphetamineSet(parts);
+  }
+
+  // FDA 4-letter biosimilar suffixes (e.g. "INSULIN GLARGINE-YFGN", "ADALIMUMAB-ADBM")
+  // are NOT combination drugs. Strip the 4-letter suffix for biologic/insulin products
+  // before checking looksLikeCombo so real biosimilars match their reference moiety.
+  const isBiologicExpected = options.drug?.drug_type === 'biologic'
+    || (expected.length === 1 && /\b(?:insulin|mab|cept|grastim|poetin|tropin|plase|kinra|feron|lukin)\b/i.test(expected[0]));
+  if (isBiologicExpected && expected.length === 1) {
+    namePart = namePart.replace(/-(?!(?:HCTZ|APAP)\b)[A-Z]{4}\b/g, '');
   }
 
   const looksLikeCombo = /[A-Z]{3,}-[A-Z]{3,}/.test(namePart) || namePart.includes('/');
@@ -647,26 +656,158 @@ function matchesNadacIngredientProfile(
   return expected.every((exp, i) => candParts[i] === exp);
 }
 
+const NADAC_SALT_PREFIX_MAP = {
+  tartrate: 'TART',
+  succinate: 'SUCC',
+  fumarate: 'FUM',
+  maleate: 'MAL',
+  besylate: 'BESYL',
+  mesylate: 'MESYL',
+  magnesium: 'MAG',
+  sodium: 'SOD',
+  potassium: 'POT',
+  calcium: 'CALC',
+  sulfate: 'SULF',
+  phosphate: 'PHOS',
+  acetate: 'ACET',
+  citrate: 'CITR',
+  oxalate: 'OXAL',
+  hyclate: 'HYC',
+  hydrobromide: 'HBR',
+  valerate: 'VAL',
+  propionate: 'PROP',
+};
+
+const NADAC_ER_HINT_REGEX = /\b(ER|XR|XL|SR|CR|LA|CD|ER24|EXTENDED|SUSTAINED|CONTROLLED|PROLONGED|24HR|12HR)\b/i;
+
+/**
+ * Build prioritized CMS NADAC LIKE query patterns to avoid limit=100 crowd-out
+ * when a drug's first word is dominated by another form, salt, or moiety
+ * (e.g. "INSULIN" -> "INSULIN GLARGINE", "METOPROLOL" -> "METOPROLOL%TART",
+ * "METHYLPHENIDATE" -> "METHYLPHENIDATE%ER").
+ */
+function buildNadacQueryTokens(searchKeyword, expectedIngredients = null, isBrandQuery = false, options = {}) {
+  const tokens = [];
+  const add = (pattern) => {
+    if (pattern && !tokens.includes(pattern)) tokens.push(pattern);
+  };
+
+  const upperKeyword = String(searchKeyword || '').toUpperCase().trim();
+  const words = upperKeyword.replace(/[^A-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  const firstWord = words[0];
+  if (!firstWord) return [];
+
+  if (isBrandQuery) {
+    if (words.length >= 2) {
+      add(`%${words.slice(0, 2).join(' ')}%`);
+    }
+    add(`%${firstWord}%`);
+    return tokens;
+  }
+
+  const expectedParsed = parseExpectedForNadac(expectedIngredients);
+  const drug = options.drug || {};
+  const isEr = NADAC_ER_HINT_REGEX.test(`${drug.brand_name || ''} ${drug.dosage_form || ''}`);
+
+  // 1. Mixed-salt amphetamines (Adderall XR / Mydayis)
+  if (isMixedAmphetamineSet(expectedParsed)) {
+    if (isEr) add('%DEXTROAMP%AMPHET%ER%');
+    add('%DEXTROAMP%AMPHET%');
+    return tokens;
+  }
+
+  // 2. Multi-ingredient combos (prevent single-ingredient rows from crowding out combos)
+  if (expectedParsed.length >= 2) {
+    const w1 = expectedParsed[0].split(' ')[0].toUpperCase();
+    const w2 = expectedParsed[1].split(' ')[0].toUpperCase();
+    if (w1 && w2) {
+      if (isEr) add(`%${w1}%${w2}%ER%`);
+      add(`%${w1}%${w2}%`);
+    }
+  }
+
+  // 3. Multi-word single active moiety (e.g. "INSULIN GLARGINE", "INSULIN LISPRO")
+  if (expectedParsed.length === 1 && expectedParsed[0].includes(' ')) {
+    const fullMoiety = expectedParsed[0].toUpperCase();
+    add(`%${fullMoiety}%`);
+  }
+
+  // 4. Salt-narrowed token when generic_name specifies a non-HCl salt (e.g. metoprolol tartrate -> %METOPROLOL%TART%)
+  let saltPrefix = null;
+  for (let i = 1; i < words.length; i++) {
+    const mapped = NADAC_SALT_PREFIX_MAP[words[i].toLowerCase()];
+    if (mapped) {
+      saltPrefix = mapped;
+      break;
+    }
+  }
+  if (saltPrefix) {
+    if (isEr) add(`%${firstWord}%${saltPrefix}%ER%`);
+    add(`%${firstWord}%${saltPrefix}%`);
+  }
+
+  // 5. ER-narrowed token when the drug is extended-release (e.g. Concerta -> %METHYLPHENIDATE%ER%)
+  if (isEr) {
+    add(`%${firstWord}%ER%`);
+    const brandSuffix = String(drug.brand_name || '').toUpperCase().match(/\b(XL|XR|CD|LA|SR|CR)\b/);
+    if (brandSuffix && brandSuffix[1] !== 'ER') {
+      add(`%${firstWord}%${brandSuffix[1]}%`);
+    }
+  }
+
+  // 6. Base fallback
+  add(`%${firstWord}%`);
+  return tokens;
+}
+
 async function fetchCmsNadacPrices(searchKeyword, expectedIngredients = null, isBrandQuery = false, options = {}) {
   const datasetId = await getLatestNadacDatasetId();
   if (!datasetId) return [];
-  const expectedParsed = parseExpectedForNadac(expectedIngredients);
-  // Mixed-salt amphetamines (Adderall XR / Mydayis) are listed in CMS NADAC as
-  // "DEXTROAMP-AMPHET ER" (Adderall XR) and "DEXTROAMPH-AMPHET ER" (Mydayis).
-  const rawToken = (!isBrandQuery && isMixedAmphetamineSet(expectedParsed))
-    ? 'DEXTROAMP%AMPHET'
-    : searchKeyword.toUpperCase().split(' ')[0];
-  const token = encodeURIComponent(`%${rawToken}%`);
-  // Sort newest-first so we always get the latest weekly CMS NADAC survey (not Jan 1 rows)
-  // and fetch up to 100 rows so multi-strength drugs retain coverage across strengths.
-  const url = `https://data.medicaid.gov/api/1/datastore/query/${datasetId}/0?limit=100`
-    + `&conditions[0][property]=ndc_description&conditions[0][value]=${token}&conditions[0][operator]=LIKE`
-    + `&sorts[0][property]=as_of_date&sorts[0][order]=desc`
-    + `&sorts[1][property]=effective_date&sorts[1][order]=desc`;
-  const data = await fetchJsonSafe(url);
-  const rows = data?.results || [];
-  if (!expectedIngredients && !isBrandQuery) return rows;
-  return rows.filter(r => matchesNadacIngredientProfile(r.ndc_description, expectedIngredients, isBrandQuery, options));
+
+  const tokens = buildNadacQueryTokens(searchKeyword, expectedIngredients, isBrandQuery, options);
+  if (tokens.length === 0) return [];
+
+  const MIN_MATCHES = 5;
+  const MAX_REQUESTS = 4;
+  const matched = [];
+  const seenNdc = new Set();
+  let requestsMade = 0;
+
+  for (const likePattern of tokens) {
+    if (matched.length >= MIN_MATCHES || requestsMade >= MAX_REQUESTS) break;
+    const encodedToken = encodeURIComponent(likePattern);
+
+    for (let offset = 0; offset <= 200; offset += 100) {
+      if (matched.length >= MIN_MATCHES || requestsMade >= MAX_REQUESTS) break;
+      requestsMade++;
+      // Sort newest-first so we always get the latest weekly CMS NADAC survey (not Jan 1 rows)
+      // and fetch up to 100 rows per page so multi-strength drugs retain coverage across strengths.
+      const url = `https://data.medicaid.gov/api/1/datastore/query/${datasetId}/0?limit=100&offset=${offset}`
+        + `&conditions[0][property]=ndc_description&conditions[0][value]=${encodedToken}&conditions[0][operator]=LIKE`
+        + `&sorts[0][property]=as_of_date&sorts[0][order]=desc`
+        + `&sorts[1][property]=effective_date&sorts[1][order]=desc`;
+      const data = await fetchJsonSafe(url);
+      const rows = data?.results || [];
+
+      const surviving = (!expectedIngredients && !isBrandQuery)
+        ? rows
+        : rows.filter(r => matchesNadacIngredientProfile(r.ndc_description, expectedIngredients, isBrandQuery, options));
+
+      for (const row of surviving) {
+        const key = row.ndc || `${row.ndc_description}|${row.effective_date || ''}`;
+        if (!seenNdc.has(key)) {
+          seenNdc.add(key);
+          matched.push(row);
+        }
+      }
+
+      // Only page further when the page was full (100 rows) — meaning CMS truncated results
+      // and crowd-out may have pushed matching rows onto later pages.
+      if (rows.length < 100) break;
+    }
+  }
+
+  return matched;
 }
 
 /**
@@ -761,6 +902,7 @@ async function ingestLiveDrug(db, seed) {
     generic_name: genericName,
     dosage_form: resolvedDosageForm,
     strength: existing?.strength || seed.strength || rxConcept?.strength || null,
+    drug_type: drugType,
   };
 
   // For brand-only formulations (no TE-rated generic, e.g. Jornay PM), only pull brand NDCs/pricing
@@ -1778,6 +1920,7 @@ module.exports = {
   filterRxNormConcepts,
   extractRxNormDosageForm,
   matchesNadacIngredientProfile,
+  buildNadacQueryTokens,
   canonicalizeStrength,
   dedupeStrengths,
 };

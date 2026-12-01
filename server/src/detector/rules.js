@@ -37,64 +37,128 @@ function evaluateRegulatorySignal(genericStatuses, asOfDate) {
       applicant: earliest.applicant,
       approval_date: earliest.approval_date,
       te_code: earliest.te_code || null,
-      biosimilar_status: earliest.biosimilar_status || null,
-      total_approved_applications: approved.length
+      biosimilar_status: approved.find(a => a.biosimilar_status)?.biosimilar_status || null,
+      total_approved_applications: approved.length,
+      // Makers of approved biosimilars: a BLA product only counts as biosimilar if one of
+      // these companies sells it (the reference brand is a BLA product too).
+      biosimilar_applicants: [...new Set(approved.filter(a => a.biosimilar_status && a.applicant).map(a => a.applicant))],
+      biosimilar_applications: [...new Set(approved.filter(a => a.biosimilar_status).map(a => applicationDigits(a.application_number)).filter(Boolean))],
+      // True when every "approval" was inferred from an openFDA authorized-generic listing
+      // (see live_feeds.js). Then that same listing can't also be the proof of sale.
+      only_authorized_generic: approved.every(a => String(a.application_number || '').startsWith(AUTH_GEN_PREFIX)),
     }
   };
 }
 
+const AUTH_GEN_PREFIX = 'AUTH-GEN-';
+
+/** Company name reduced to comparable words ("Amgen Inc." -> "amgen"). */
+function normalizeCompany(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\b(inc|llc|ltd|corp|corporation|co|company|pharmaceuticals?|pharma|usa|us|lp|plc|gmbh|ag|sa|limited|holdings|labs?|laboratories)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** "BLA761059" / "761059" -> "761059" so listings and approvals compare reliably. */
+function applicationDigits(appNo) {
+  const digits = String(appNo || '').replace(/\D/g, '');
+  return digits || null;
+}
+
+function isSameCompany(a, b) {
+  const x = normalizeCompany(a);
+  const y = normalizeCompany(b);
+  if (!x || !y) return false;
+  return x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `);
+}
+
 /**
  * Evaluate Signal 2: Market Commercialization & Distribution
- * Check whether a generic NDC has entered active distribution via OpenFDA NDC start date or CMS NADAC pricing
- * 
+ * Requires evidence that a generic product is actually sold, not just approved or listed:
+ *  - the row is a generic (ANDA / authorized generic / biosimilar BLA sold by an approved
+ *    biosimilar maker / CMS NADAC generic pharmacy price), never the brand;
+ *  - it started on or before the cutoff and hasn't ended;
+ *  - it started on or after the earliest generic approval (earlier means mismatched data);
+ *  - when the only approval was inferred from an authorized-generic listing, an independent
+ *    CMS NADAC pharmacy price is also required, so one record can't satisfy both signals.
+ *
  * @param {Array<object>} marketRows List of market_availability rows for a drug
- * @param {object} regulatorySignal Signal 1 details if available
+ * @param {object|null} regulatorySignal Signal 1 details if available
  * @param {string} [asOfDate] Optional ISO date string (YYYY-MM-DD)
- * @returns {{ satisfied: boolean, signal: object|null }}
+ * @param {object} [context]
+ * @param {string|null} [context.brandName] Used to spot brand rows by product name
+ * @returns {{ satisfied: boolean, signal: object|null, reason?: string }}
  */
-function evaluateCommercialSignal(marketRows, regulatorySignal, asOfDate) {
+function evaluateCommercialSignal(marketRows, regulatorySignal, asOfDate, context = {}) {
   const cutoff = asOfDate || new Date().toISOString().split('T')[0];
+  const brandName = context.brandName || null;
+  const biosimilarMakers = regulatorySignal?.biosimilar_applicants || [];
+  const biosimilarApplications = regulatorySignal?.biosimilar_applications || [];
 
-  // Separate brand rows from generic candidate rows
-  const genericCandidates = marketRows.filter(m => {
+  const isGenericRow = (m) => {
     if (!m.is_commercialized) return false;
-
-    // Check if explicitly marked or named as brand
-    const isBrand = m.marketing_category === 'NDA' ||
-      m.labeler_name?.toLowerCase().includes('brand') ||
-      m.package_description?.toLowerCase().includes('(brand)') ||
-      m.package_description?.toLowerCase().includes('brand');
-
-    if (isBrand) return false;
-
-    // Generic rows: marketing_category is 'ANDA', 'AUTHORIZED_GENERIC', or BLA (biosimilar), or generic NADAC
-    const isGenericCategory = m.marketing_category === 'ANDA' || 
+    if (isBrandMarketRow(m, brandName)) return false;
+    if (m.marketing_category === 'BLA') {
+      // The reference biologic is a BLA product too. Count a BLA product only when it is
+      // sold under an approved biosimilar's application (the seller is often a partner,
+      // e.g. Samsung Bioepis' Hadlima is sold by Organon, and co-branded reference
+      // products are sold under the brand's application).
+      if (!regulatorySignal?.biosimilar_status) return false;
+      const listedApp = applicationDigits(m.application_number);
+      if (listedApp) return biosimilarApplications.includes(listedApp);
+      // Rows saved before application numbers were stored: fall back to the approval
+      // holder selling it directly. Re-running ingestion fills in the number.
+      return biosimilarMakers.some(maker => isSameCompany(maker, m.labeler_name));
+    }
+    return m.marketing_category === 'ANDA' ||
       m.marketing_category === 'AUTHORIZED_GENERIC' ||
-      (m.marketing_category === 'BLA' && regulatorySignal?.biosimilar_status);
+      m.source === 'cms_nadac';
+  };
 
-    const hasGenericNadac = m.source === 'cms_nadac';
+  const earliestApproval = regulatorySignal?.approval_date || null;
+  let rejectedBeforeApproval = 0;
 
-    return isGenericCategory || hasGenericNadac;
-  });
-
-  // Filter by cutoff date and exclude discontinued NDCs
-  const activeGenerics = genericCandidates.filter(m => {
+  const activeGenerics = marketRows.filter(m => {
+    if (!isGenericRow(m)) return false;
     const marketDate = m.marketing_start_date || m.nadac_effective_date;
     if (!marketDate) return false;
     if (marketDate > cutoff) return false;
-    // Exclude discontinued products whose marketing ended before cutoff
-    if (m.marketing_end_date && m.marketing_end_date < cutoff) return false;
+    // Ended on or before the cutoff: no longer sold
+    if (m.marketing_end_date && m.marketing_end_date <= cutoff) return false;
+    if (earliestApproval && marketDate < earliestApproval) {
+      rejectedBeforeApproval++;
+      return false;
+    }
     return true;
   });
 
   if (activeGenerics.length === 0) {
-    return { satisfied: false, signal: null };
+    return {
+      satisfied: false,
+      signal: null,
+      reason: rejectedBeforeApproval > 0
+        ? `${rejectedBeforeApproval} generic listing(s) predate the earliest generic approval (mismatched data)`
+        : 'no generic product observed on the market',
+    };
+  }
+
+  const hasNadacGeneric = activeGenerics.some(g => g.source === 'cms_nadac');
+  if (regulatorySignal?.only_authorized_generic && !hasNadacGeneric) {
+    return {
+      satisfied: false,
+      signal: null,
+      reason: 'authorized-generic listing is the only evidence; needs independent CMS NADAC pharmacy pricing',
+    };
   }
 
   // Find earliest commercial date and available pricing on or before cutoff
   let earliestCommercialDate = null;
   let firstNdc = null;
   let latestNadacPrice = null;
+  let latestNadacDate = null;
   let pricingUnit = null;
 
   for (const item of activeGenerics) {
@@ -103,8 +167,10 @@ function evaluateCommercialSignal(marketRows, regulatorySignal, asOfDate) {
       earliestCommercialDate = d;
       firstNdc = item.ndc;
     }
-    if (item.nadac_per_unit && item.nadac_effective_date && item.nadac_effective_date <= cutoff) {
+    if (item.nadac_per_unit && item.nadac_effective_date && item.nadac_effective_date <= cutoff &&
+        (!latestNadacDate || item.nadac_effective_date > latestNadacDate)) {
       latestNadacPrice = item.nadac_per_unit;
+      latestNadacDate = item.nadac_effective_date;
       pricingUnit = item.pricing_unit;
     }
   }
@@ -118,8 +184,45 @@ function evaluateCommercialSignal(marketRows, regulatorySignal, asOfDate) {
       nadac_per_unit: latestNadacPrice,
       pricing_unit: pricingUnit,
       sources: [...new Set(activeGenerics.map(g => g.source))],
-      active_generic_ndcs_count: activeGenerics.length
+      active_generic_ndcs_count: activeGenerics.length,
+      distinct_labelers: new Set(activeGenerics.map(g => normalizeCompany(g.labeler_name)).filter(Boolean)).size,
+      rejected_before_approval: rejectedBeforeApproval,
     }
+  };
+}
+
+/**
+ * Brand name usable for spotting brand rows by product name, or null when it isn't a real
+ * brand (e.g. brand_name "Metformin" for a generic entry would make every generic row look
+ * like a brand row).
+ */
+function distinctBrandName(drug) {
+  const brand = String(drug?.brand_name || '').trim().toLowerCase();
+  const generic = String(drug?.generic_name || '').trim().toLowerCase();
+  if (!brand || brand.length < 3) return null;
+  if (generic && (generic.startsWith(brand) || brand.startsWith(generic))) return null;
+  return brand;
+}
+
+/**
+ * The single definition of "a generic is available" used by the app (check-updates), the
+ * public medication pages and launch alerts, so they can never disagree.
+ *
+ * @param {object} drug drugs row (brand_name, drug_type)
+ * @param {Array<object>} genericStatuses generic_status rows
+ * @param {Array<object>} marketRows market_availability rows
+ * @param {string} [asOfDate] YYYY-MM-DD
+ */
+function evaluateGenericAvailability(drug, genericStatuses, marketRows, asOfDate) {
+  const regulatory = evaluateRegulatorySignal(genericStatuses || [], asOfDate);
+  const commercial = evaluateCommercialSignal(marketRows || [], regulatory.signal, asOfDate, {
+    brandName: distinctBrandName(drug),
+  });
+  return {
+    approved: regulatory.satisfied,
+    available: regulatory.satisfied && commercial.satisfied,
+    regulatory,
+    commercial,
   };
 }
 
@@ -280,6 +383,9 @@ function evaluateSubstitutionStatus(genericStatuses, drugType = 'small_molecule'
 module.exports = {
   evaluateRegulatorySignal,
   evaluateCommercialSignal,
+  evaluateGenericAvailability,
+  distinctBrandName,
+  isSameCompany,
   calculateSavings,
   calculateMatchedSavings,
   strengthFormKey,

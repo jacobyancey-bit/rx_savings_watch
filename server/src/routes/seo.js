@@ -1,6 +1,6 @@
 const express = require('express');
 const { getVerifiedPartnersForDrug } = require('../services/partnerResolver');
-const { calculateMatchedSavings } = require('../detector/rules');
+const { calculateMatchedSavings, evaluateGenericAvailability } = require('../detector/rules');
 
 const DRUG_LIST_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -163,6 +163,17 @@ function createSeoRouter(db) {
     ORDER BY LOWER(COALESCE(NULLIF(TRIM(d.brand_name), ''), d.generic_name)) ASC
   `);
 
+  const allGenericStatusStmt = db.prepare('SELECT * FROM generic_status');
+  const allMarketRowsStmt = db.prepare('SELECT * FROM market_availability');
+  const groupByDrug = (rows) => {
+    const map = new Map();
+    for (const r of rows) {
+      if (!map.has(r.drug_id)) map.set(r.drug_id, []);
+      map.get(r.drug_id).push(r);
+    }
+    return map;
+  };
+
   const getMarketRowsStmt = db.prepare(`
     SELECT * FROM market_availability
     WHERE drug_id = ?
@@ -250,6 +261,21 @@ function createSeoRouter(db) {
     const now = Date.now();
     if (drugListCache && drugListCache.expiresAt > now) return drugListCache;
     const drugs = listAllDrugsStmt.all();
+    // Replace the SQL shortcut flags with the shared, stricter definition (dates, brand vs
+    // generic, biosimilar maker, independent evidence) so these pages match the app.
+    const today = new Date().toISOString().split('T')[0];
+    const statusesByDrug = groupByDrug(allGenericStatusStmt.all());
+    const marketByDrug = groupByDrug(allMarketRowsStmt.all());
+    for (const d of drugs) {
+      const availability = evaluateGenericAvailability(
+        d,
+        statusesByDrug.get(d.id) || [],
+        marketByDrug.get(d.id) || [],
+        today,
+      );
+      d.has_approved_generic = availability.approved ? 1 : 0;
+      d.has_commercial_generic = availability.commercial.satisfied ? 1 : 0;
+    }
     const bySlug = new Map();
     for (const d of drugs) {
       const slug = drugSlug(d);

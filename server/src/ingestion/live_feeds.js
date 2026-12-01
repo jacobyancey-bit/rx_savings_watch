@@ -14,6 +14,8 @@ const { recordIngestionRun } = require('./index');
 
 const FETCH_TIMEOUT_MS = 12000;
 let cachedNadacDatasetId = null;
+let cachedNadacDatasetFetchedAt = 0;
+const NADAC_DATASET_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (auto-rolls over on new calendar year)
 
 async function fetchJsonSafe(url) {
   try {
@@ -489,17 +491,20 @@ async function fetchOpenFdaNdcs(genericName, expectedIngredients = null) {
  * 4. CMS Medicaid NADAC: Auto-discover latest yearly NADAC dataset UUID and query prices.
  */
 async function getLatestNadacDatasetId() {
-  if (cachedNadacDatasetId) return cachedNadacDatasetId;
+  if (cachedNadacDatasetId && (Date.now() - cachedNadacDatasetFetchedAt) < NADAC_DATASET_CACHE_TTL_MS) {
+    return cachedNadacDatasetId;
+  }
   const items = await fetchJsonSafe('https://data.medicaid.gov/api/1/metastore/schemas/dataset/items');
-  if (!Array.isArray(items)) return null;
+  if (!Array.isArray(items)) return cachedNadacDatasetId;
   const nadacs = items
     .filter(i => i.title && i.title.includes('NADAC (National Average Drug Acquisition Cost)'))
     .sort((a, b) => b.title.localeCompare(a.title));
   if (nadacs[0]?.identifier) {
     cachedNadacDatasetId = nadacs[0].identifier;
+    cachedNadacDatasetFetchedAt = Date.now();
     return cachedNadacDatasetId;
   }
-  return null;
+  return cachedNadacDatasetId;
 }
 
 /**
@@ -538,7 +543,12 @@ async function fetchCmsNadacPrices(searchKeyword, expectedIngredients = null, is
   const datasetId = await getLatestNadacDatasetId();
   if (!datasetId) return [];
   const token = encodeURIComponent(`%${searchKeyword.toUpperCase().split(' ')[0]}%`);
-  const url = `https://data.medicaid.gov/api/1/datastore/query/${datasetId}/0?limit=30&conditions[0][property]=ndc_description&conditions[0][value]=${token}&conditions[0][operator]=LIKE`;
+  // Sort newest-first so we always get the latest weekly CMS NADAC survey (not Jan 1 rows)
+  // and fetch up to 100 rows so multi-strength drugs retain coverage across strengths.
+  const url = `https://data.medicaid.gov/api/1/datastore/query/${datasetId}/0?limit=100`
+    + `&conditions[0][property]=ndc_description&conditions[0][value]=${token}&conditions[0][operator]=LIKE`
+    + `&sorts[0][property]=as_of_date&sorts[0][order]=desc`
+    + `&sorts[1][property]=effective_date&sorts[1][order]=desc`;
   const data = await fetchJsonSafe(url);
   const rows = data?.results || [];
   if (!expectedIngredients || isBrandQuery) return rows;
@@ -725,12 +735,13 @@ async function ingestLiveDrug(db, seed) {
   // Step 3: Persist OpenFDA NDC Directory (finished commercial products with expiration dates)
   const upsertNdc = db.prepare(`
     INSERT INTO market_availability (
-      drug_id, source, ndc, labeler_name, marketing_category,
+      drug_id, source, ndc, labeler_name, marketing_category, application_number,
       marketing_start_date, marketing_end_date, is_commercialized, package_description, updated_at
-    ) VALUES (?, 'openfda_ndc', ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ) VALUES (?, 'openfda_ndc', ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(drug_id, ndc, source) DO UPDATE SET
       labeler_name = excluded.labeler_name,
       marketing_category = excluded.marketing_category,
+      application_number = excluded.application_number,
       marketing_start_date = COALESCE(excluded.marketing_start_date, market_availability.marketing_start_date),
       marketing_end_date = excluded.marketing_end_date,
       is_commercialized = excluded.is_commercialized,
@@ -777,6 +788,7 @@ async function ingestLiveDrug(db, seed) {
       ndc,
       item.labeler_name || null,
       normCat,
+      item.application_number || null,
       formatFdaDate(item.marketing_start_date),
       formatFdaDate(item.marketing_expiration_date),
       isCommercialFlag,

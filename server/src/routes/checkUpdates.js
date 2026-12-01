@@ -1,6 +1,6 @@
 const express = require('express');
 const config = require('../config');
-const { evaluateSubstitutionStatus, calculateMatchedSavings } = require('../detector/rules');
+const { evaluateSubstitutionStatus, calculateMatchedSavings, evaluateGenericAvailability, distinctBrandName } = require('../detector/rules');
 const { getDataFreshness } = require('../ingestion');
 
 /**
@@ -107,33 +107,14 @@ function createCheckUpdatesRouter(db) {
       const marketRows = getMarketForDrug.all(drug.id);
       const activeShortages = getShortagesForDrug.all(drug.id);
 
-      const hasApprovedGeneric = genericRows.length > 0;
-      const brandNameLower = drug.brand_name?.toLowerCase();
-
-      const isBrandRow = (m) => {
-        const desc = m.package_description?.toLowerCase() || '';
-        const labeler = m.labeler_name?.toLowerCase() || '';
-        return m.marketing_category === 'NDA' ||
-               desc.includes('(brand)') ||
-               desc.includes('brand') ||
-               labeler.includes('brand') ||
-               (brandNameLower && desc.startsWith(brandNameLower));
-      };
-
       const today = checkedAt.split('T')[0];
 
-      const genericMarketRows = marketRows.filter(m => 
-        m.is_commercialized &&
-        (!m.marketing_end_date || m.marketing_end_date >= today) &&
-        !isBrandRow(m) && (
-          m.marketing_category === 'ANDA' || 
-          m.marketing_category === 'AUTHORIZED_GENERIC' ||
-          (m.marketing_category === 'BLA' && drug.drug_type === 'biologic') ||
-          m.source === 'cms_nadac'
-        )
-      );
-
-      const commercialGenericAvailable = hasApprovedGeneric && genericMarketRows.length > 0;
+      // One shared definition (detector/rules.js) so the app, public pages and launch alerts
+      // agree. Previously any generic_status row counted as "approved" (even unapproved or
+      // future-dated ones) and every BLA product counted as a biosimilar.
+      const availability = evaluateGenericAvailability(drug, genericRows, marketRows, today);
+      const hasApprovedGeneric = availability.approved;
+      const commercialGenericAvailable = availability.available;
       const substitution = evaluateSubstitutionStatus(genericRows, drug.drug_type);
       const genericManufacturers = [
         ...new Set(
@@ -158,7 +139,7 @@ function createCheckUpdatesRouter(db) {
 
       // Strength-matched brand vs generic NADAC comparison (same strength, form & pricing unit only).
       // Unmatched rows never produce a savings % so mismatched strengths cannot inflate claims.
-      const matchedSavings = calculateMatchedSavings(marketRows, { isBrand: isBrandRow });
+      const matchedSavings = calculateMatchedSavings(marketRows, { brandName: distinctBrandName(drug) });
       const brandPrice = matchedSavings.brandPrice;
       const latestGenericPrice = matchedSavings.genericPrice;
       const estimatedSavingsPct = matchedSavings.savingsPct;

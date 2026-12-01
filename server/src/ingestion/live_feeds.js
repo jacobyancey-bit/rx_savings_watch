@@ -196,7 +196,7 @@ function extractRxNormDosageForm(fullName) {
     return 'orally disintegrating tablet';
   }
   const m = String(fullName).match(
-    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Dry Powder Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Pen Injector|Injection|Oral Tablet|Oral Capsule)\b/i
+    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Dry Powder Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Pen Injector|Prefilled Syringe|Injection|Oral Tablet|Oral Capsule)\b/i
   );
   return m ? m[1].toLowerCase() : null;
 }
@@ -249,7 +249,10 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   const requestedSensor = Boolean(brandName && /\bdigihaler\b/i.test(brandName));
   // Rank: named retail forms (tablet, capsule, auto-injector, pen, inhaler...) > unrecognized >
   // bare "Injection" (usually a facility-administered vial) unless an injection was requested.
-  const formRank = (f) => (!f ? 1 : f === 'injection' ? 0 : 2);
+  // "prefilled syringe" is recognized (so a drug whose best concept is one, e.g. Stelara, gets a
+  // dosage_form matching its rxcui) but ranks with unrecognized forms: it never outranks an
+  // auto-injector/pen/solution, so Humira, Cosentyx, Dupixent, Aimovig and Enbrel keep their picks.
+  const formRank = (f) => (!f || f === 'prefilled syringe' ? 1 : f === 'injection' ? 0 : 2);
   const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
   const requestedDr = Boolean(!requestedEr && brandName && BRAND_DR_REQUEST_REGEX.test(brandName));
 
@@ -2214,3 +2217,4 @@ module.exports = {
   canonicalizeStrength,
   dedupeStrengths,
 };
+

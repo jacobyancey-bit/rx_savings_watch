@@ -194,8 +194,21 @@ function extractRxNormDosageForm(fullName) {
     return 'orally disintegrating tablet';
   }
   const m = String(fullName).match(
-    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Dry Powder Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Oral Tablet|Oral Capsule)\b/i
+    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Dry Powder Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Pen Injector|Oral Tablet|Oral Capsule)\b/i
   );
+  return m ? m[1].toLowerCase() : null;
+}
+
+/**
+ * Strength from an RxNorm concept name. A concentration ("100 UNT/ML", "0.68 MG/ML",
+ * "0.09 MG/ACTUAT") wins over a leading package quantity: "3 ML insulin lispro 100 UNT/ML Pen
+ * Injector" is "100 unt/ml", not "3 ml" (insulin NADAC matching keys off the concentration).
+ */
+function extractRxNormStrength(fullName) {
+  const name = String(fullName || '');
+  const conc = name.match(/\b(\d+(?:\.\d+)?\s*(?:MG|MCG|G|UNT|%)\s*\/\s*(?:\d+(?:\.\d+)?\s*)?(?:ML|MG|ACTUAT))\b/i);
+  if (conc) return conc[1].toLowerCase();
+  const m = name.match(/\b(\d+(?:\.\d+)?\s*(?:MG|MCG|ML|G|%|UNT)(?:\s*\/\s*\d+(?:\.\d+)?\s*(?:ML|MG|ACTUAT))?)\b/i);
   return m ? m[1].toLowerCase() : null;
 }
 
@@ -264,6 +277,11 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
       }
       const countDiff = (formCounts.get(fb) || 0) - (formCounts.get(fa) || 0);
       if (countDiff !== 0) return countDiff;
+      // Insulins: U-100 is the standard concentration; U-200/U-300/U-500 are specialty products.
+      // The concept's strength seeds drugs.strength, which gates NADAC insulin concentration matching.
+      const u100A = /\b100 UNT\/ML\b/i.test(a.name || '') ? 1 : 0;
+      const u100B = /\b100 UNT\/ML\b/i.test(b.name || '') ? 1 : 0;
+      if (u100B !== u100A) return u100B - u100A;
       return Number(a.rxcui || 0) - Number(b.rxcui || 0);
     });
   };
@@ -373,12 +391,11 @@ async function fetchRxNormConcept(brandName, genericName, expectedIngredients = 
       if (!prop) continue;
 
       const fullName = prop.name || '';
-      const strengthMatch = fullName.match(/\b(\d+(?:\.\d+)?\s*(?:MG|MCG|ML|G|%|UNT)(?:\s*\/\s*\d+(?:\.\d+)?\s*(?:ML|MG|ACTUAT))?)\b/i);
       return {
         rxcui: String(prop.rxcui),
         name: fullName,
         tty,
-        strength: strengthMatch ? strengthMatch[1].toLowerCase() : null,
+        strength: extractRxNormStrength(fullName),
         dosage_form: extractRxNormDosageForm(fullName),
       };
     }
@@ -1293,7 +1310,7 @@ async function ingestLiveDrug(db, seed) {
 function classifyDosageBucket(formStr) {
   const f = String(formStr || '').toLowerCase();
   if (!f) return 'unknown';
-  if (/inject|intraven|infus|syringe|vial|ampul|subcut|intramusc/.test(f)) return 'injection';
+  if (/inject|intraven|infus|syringe|cartridge|vial|ampul|subcut|intramusc/.test(f)) return 'injection';
   if (/inhal|aerosol|nebul|spray/.test(f)) return 'inhalation';
   if (/ophthalm|eye|otic|ear/.test(f)) return 'ophthalmic';
   if (/cream|oint|gel|lotion|patch|film|transdermal|topical/.test(f)) return 'topical';
@@ -1557,7 +1574,7 @@ function normalizeDosageFormLabel(rawForm, rawRoute = '') {
   if (/ophthalm|eye/.test(f)) return 'Eye Drops';
   if (/otic|ear/.test(f)) return 'Ear Drops';
   if (/inhal|aerosol|nebul|diskus|ellipta|metered|spray/.test(f)) return 'Inhaler / Spray';
-  if (/inject|intraven|infus|syringe|vial|ampul|subcut|intramusc|auto-injector/.test(f)) return 'Injectable';
+  if (/inject|intraven|infus|syringe|cartridge|vial|ampul|subcut|intramusc|auto-injector/.test(f)) return 'Injectable';
   if (/patch|transdermal/.test(f)) return 'Patch';
   if (/cream|oint|gel|lotion|foam|shampoo|topical/.test(f)) return 'Topical';
   if (/tablet/.test(f)) {
@@ -2146,6 +2163,7 @@ module.exports = {
   filterRxNormConcepts,
   extractRxNormDosageForm,
   resolveCanonicalDosageForm,
+  extractRxNormStrength,
   matchesNadacIngredientProfile,
   buildNadacQueryTokens,
   ndcRecordMatchesExpected,

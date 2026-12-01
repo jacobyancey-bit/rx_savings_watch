@@ -187,6 +187,8 @@ const RXNORM_ODT_CONCEPT_REGEX = /\b(disintegrating oral tablet|orally disintegr
 const BRAND_ER_REQUEST_REGEX = /\b(xr|er|cr|xl|la|sr|cd|extended|sustained|controlled|24hr)\b/i;
 const BRAND_DR_REQUEST_REGEX = /\b(dr|ec|delayed|enteric)\b/i;
 const BRAND_ODT_REQUEST_REGEX = /\b(odt|solutab|disintegrating)\b/i;
+// "Protonix I.V.", "... Injection", "... Intravenous": the facility-administered injectable product
+const BRAND_INJECTION_REQUEST_REGEX = /(^|\s)(i\.v\.?|iv|injection|intravenous)(?=\s|$)/i;
 
 function extractRxNormDosageForm(fullName) {
   if (!fullName) return null;
@@ -194,7 +196,7 @@ function extractRxNormDosageForm(fullName) {
     return 'orally disintegrating tablet';
   }
   const m = String(fullName).match(
-    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Dry Powder Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Pen Injector|Oral Tablet|Oral Capsule)\b/i
+    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Dry Powder Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Pen Injector|Injection|Oral Tablet|Oral Capsule)\b/i
   );
   return m ? m[1].toLowerCase() : null;
 }
@@ -228,7 +230,10 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   const expectedIsCombo = expected.length > 1 && !expectedIsMixedAmp;
   const brandLower = brandName ? brandName.trim().toLowerCase() : null;
   const brandBaseLower = brandLower
-    ? brandLower.replace(/\b(sprinkle|solutab|odt|disintegrating|er|xr|cr|xl|la|sr|cd)\b/gi, '').replace(/\s+/g, ' ').trim()
+    ? brandLower
+      .replace(/\b(sprinkle|solutab|odt|disintegrating|er|xr|cr|xl|la|sr|cd)\b/gi, '')
+      .replace(BRAND_INJECTION_REQUEST_REGEX, ' ')
+      .replace(/\s+/g, ' ').trim()
     : null;
   const requestedOdt = Boolean(brandName && BRAND_ODT_REQUEST_REGEX.test(brandName));
   const requestedSprinkle = Boolean(brandName && /\bsprinkle\b/i.test(brandName));
@@ -239,6 +244,12 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   // "HFA" = hydrofluoroalkane-propelled metered dose inhaler. RxNav brackets ProAir HFA (MDI) and
   // ProAir RespiClick/Digihaler (2 DPIs) all as [ProAir], so the majority sort picked a DPI.
   const requestedMdi = Boolean(brandName && /\bhfa\b/i.test(brandName));
+  const requestedInjection = Boolean(brandName && BRAND_INJECTION_REQUEST_REGEX.test(brandName));
+  // RxNorm names connected inhalers "Sensor ..." (ProAir Digihaler = Sensor DPI; RespiClick = plain DPI)
+  const requestedSensor = Boolean(brandName && /\bdigihaler\b/i.test(brandName));
+  // Rank: named retail forms (tablet, capsule, auto-injector, pen, inhaler...) > unrecognized >
+  // bare "Injection" (usually a facility-administered vial) unless an injection was requested.
+  const formRank = (f) => (!f ? 1 : f === 'injection' ? 0 : 2);
   const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
   const requestedDr = Boolean(!requestedEr && brandName && BRAND_DR_REQUEST_REGEX.test(brandName));
 
@@ -253,6 +264,10 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
       const mdis = working.filter(p => /\bmetered dose inhaler\b/i.test(p.name || ''));
       if (mdis.length > 0) working = mdis;
     }
+    if (requestedSensor) {
+      const sensors = working.filter(p => /\bsensor\b/i.test(p.name || ''));
+      if (sensors.length > 0) working = sensors;
+    }
     // When both oral tablets and oral capsules are present (e.g. Depakote's 3 DR Tablets vs
     // 1 Sprinkle DR Capsule), prefer the majority oral solid form; for unbranded generics,
     // never let injectable/auto-injector variants outrank oral tablets on frequency alone.
@@ -266,9 +281,8 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
     return [...working].sort((a, b) => {
       const fa = extractRxNormDosageForm(a.name);
       const fb = extractRxNormDosageForm(b.name);
-      const hasA = fa ? 1 : 0;
-      const hasB = fb ? 1 : 0;
-      if (hasB !== hasA) return hasB - hasA;
+      const rankDiff = formRank(fb) - formRank(fa);
+      if (rankDiff !== 0) return rankDiff;
       // For unbranded generic lookups (e.g. methotrexate), prefer oral solids over injectables
       if (!brandLower && hasOralSolid) {
         const oralA = isOralSolid(fa) ? 1 : 0;
@@ -288,6 +302,10 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
 
   const preferRelease = (list) => {
     if (list.length <= 1) return list;
+    if (requestedInjection) {
+      const injOnly = list.filter(p => /\b(injection|injectable)\b/i.test(p.name || ''));
+      return stabilizeOrder(injOnly.length > 0 ? injOnly : list);
+    }
     if (requestedOdt) {
       const odtOnly = list.filter(p => RXNORM_ODT_CONCEPT_REGEX.test(p.name || ''));
       return stabilizeOrder(odtOnly.length > 0 ? odtOnly : list);
@@ -308,9 +326,12 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
       !RXNORM_DR_CONCEPT_REGEX.test(p.name || '') &&
       !RXNORM_ODT_CONCEPT_REGEX.test(p.name || '')
     );
-    if (irOnly.length > 0) return stabilizeOrder(irOnly);
+    // IR only counts when it includes a named retail form: Protonix/Prilosec/Nexium list only oral
+    // granules or a bare Injection as "IR", so their standard product is the DR tablet/capsule.
+    const isRetail = (p) => formRank(extractRxNormDosageForm(p.name)) === 2;
+    if (irOnly.some(isRetail)) return stabilizeOrder(irOnly);
     const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
-    if (drOnly.length > 0) return stabilizeOrder(drOnly);
+    if (drOnly.some(isRetail)) return stabilizeOrder(drOnly);
     return stabilizeOrder(list);
   };
 
@@ -1017,6 +1038,19 @@ async function ingestLiveDrug(db, seed) {
   }
   if (!rxcui) {
     return { skipped: true, reason: 'No RxNorm RXCUI resolved' };
+  }
+
+  // The upsert below is ON CONFLICT(rxcui): for a NEW drug whose picked rxcui is still held by a
+  // different drug of another route (e.g. "Protonix" oral picking 284400 while "Protonix I.V." still
+  // holds it), that would overwrite the other drug's row. Brand renames (same route) still merge.
+  if (!existing) {
+    const owner = db.prepare('SELECT * FROM drugs WHERE rxcui = ?').get(String(rxcui));
+    const newForm = resolveCanonicalDosageForm(rxConcept, seed.dosage_form);
+    if (owner && owner.dosage_form && newForm &&
+        classifyDosageBucket(owner.dosage_form) !== classifyDosageBucket(newForm)) {
+      console.warn(`[rxcui] not creating ${brandName || genericName}: ${rxcui} is held by ${owner.brand_name || owner.generic_name} (${owner.dosage_form})`);
+      return { skipped: true, reason: 'rxcui_held_by_other_route_drug' };
+    }
   }
 
   // Upsert canonical drug record

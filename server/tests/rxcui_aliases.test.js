@@ -185,3 +185,46 @@ test('ingestLiveDrug: corrects a stale stored rxcui to the picked concept (alias
     globalThis.fetch = originalFetch;
   }
 });
+
+test('ingestLiveDrug: a NEW drug never overwrites a different-route drug that still holds its picked rxcui', async () => {
+  const { ingestLiveDrug } = require('../src/ingestion/live_feeds');
+  const protonixSbd = [
+    { rxcui: '284400', name: 'pantoprazole 40 MG Delayed Release Oral Tablet [Protonix]' },
+    { rxcui: '885257', name: 'pantoprazole 40 MG Injection [Protonix]' },
+  ];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const m = String(url).match(/rxnav\.nlm\.nih\.gov\/REST\/drugs\.json\?name=([^&]+)/);
+    if (!m || decodeURIComponent(m[1]).toLowerCase() !== 'protonix') return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ drugGroup: { conceptGroup: [{ tty: 'SBD', conceptProperties: protonixSbd }] } }) };
+  };
+  try {
+    const db = freshDb();
+    const find = prepareDrugByRxcuiLookup(db);
+    // Production state: "Protonix I.v." holds the ORAL tablet rxcui
+    const ivId = insertDrug(db, '284400', 'Protonix I.v.');
+    db.prepare("UPDATE drugs SET dosage_form = 'injection, powder, for solution', generic_name = 'pantoprazole sodium' WHERE id = ?").run(ivId);
+
+    // Seeded oral "Protonix" ingested first -> skipped, I.V. row untouched
+    const oral1 = await ingestLiveDrug(db, { brand_name: 'Protonix', generic_name: 'pantoprazole sodium' });
+    assert.equal(oral1.skipped, true);
+    const iv = db.prepare('SELECT * FROM drugs WHERE id = ?').get(ivId);
+    assert.equal(iv.brand_name, 'Protonix I.v.');
+    assert.equal(iv.dosage_form, 'injection, powder, for solution');
+
+    // I.V. refreshed -> moves to its injection rxcui (old one aliased)
+    const ivRes = await ingestLiveDrug(db, { brand_name: 'Protonix I.v.', generic_name: 'pantoprazole sodium', rxcui: '284400' });
+    assert.equal(ivRes.rxcui, '885257');
+    assert.equal(db.prepare('SELECT dosage_form FROM drugs WHERE id = ?').get(ivId).dosage_form, 'injection');
+
+    // Oral Protonix can now be created on its own row
+    const oral2 = await ingestLiveDrug(db, { brand_name: 'Protonix', generic_name: 'pantoprazole sodium' });
+    assert.equal(oral2.rxcui, '284400');
+    const oralRow = db.prepare("SELECT * FROM drugs WHERE brand_name = 'Protonix'").get();
+    assert.notEqual(oralRow.id, ivId);
+    assert.equal(oralRow.dosage_form, 'delayed release oral tablet');
+    assert.equal(find('885257').id, ivId);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

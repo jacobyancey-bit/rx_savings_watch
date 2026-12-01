@@ -250,5 +250,32 @@ class StrictnessTests(unittest.TestCase):
         self.assertEqual(review_ok, [])
 
 
+class RunRecordTests(unittest.TestCase):
+    def test_run_eval_records_dosage_form_for_the_drift_check(self) -> None:
+        """run.py must record dosage_form, or score.py --baseline has nothing to compare."""
+        import run
+        from score import _record_dosage_form
+
+        def fake_http_json(url, payload=None, timeout=20.0):
+            if url.endswith("/api/drugs/search"):
+                return 200, {"drugs": [{"rxcui": "1099626", "brand_name": "Depakote", "generic_name": "divalproex sodium",
+                                         "dosage_form": "delayed release oral tablet"}]}, 5.0, None
+            return 200, {"drugs": [{"rxcui": "1099565", "canonical_rxcui": "1099626", "brand_name": "Depakote",
+                                    "generic_name": "divalproex sodium", "dosage_form": "delayed release oral tablet",
+                                    "has_approved_generic": True, "commercial_generic_available": True}]}, 5.0, None
+
+        original = run._http_json
+        run._http_json = fake_http_json
+        try:
+            recs = run.run_eval([{"id": "G99", "category": "generic_available", "query": "Depakote"}], "http://x")
+        finally:
+            run._http_json = original
+        rec = recs[0]
+        self.assertEqual(rec["top_drugs"][0]["dosage_form"], "delayed release oral tablet")
+        self.assertEqual(rec["check_drug"]["dosage_form"], "delayed release oral tablet")
+        self.assertEqual(rec["check_drug"]["canonical_rxcui"], "1099626")
+        self.assertEqual(_record_dosage_form(rec), "delayed release oral tablet")
+
+
 if __name__ == "__main__":
     unittest.main()

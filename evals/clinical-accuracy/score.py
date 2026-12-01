@@ -315,6 +315,17 @@ def main() -> None:
     )
     summary, review_rows = score_run(cases, records, baseline_records=baseline_records, allowed_form_changes=set(args.allow_form_change))
 
+    if baseline_records is not None:
+        # The drift check only compares cases whose dosage_form is recorded in BOTH runs.
+        # Runs made before run.py recorded dosage_form have none, so say so instead of passing silently.
+        base_forms = sum(1 for r in baseline_records if _record_dosage_form(r))
+        curr_forms = sum(1 for r in records if _record_dosage_form(r))
+        print(f"dosage_form drift: {summary['dosage_form_drift']} case(s); compared "
+              f"{min(base_forms, curr_forms)} (forms recorded: baseline {base_forms}, current {curr_forms})")
+        if base_forms == 0 or curr_forms == 0:
+            print("WARNING: --baseline drift check compared nothing (no dosage_form recorded); "
+                  "use a baseline produced by the current run.py.")
+
     scored_path = args.jsonl.with_suffix(".scored.json")
     review_path = args.jsonl.with_suffix(".review.csv")
 

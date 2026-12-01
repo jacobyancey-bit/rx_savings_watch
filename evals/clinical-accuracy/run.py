@@ -111,6 +111,7 @@ def run_eval(cases: list[dict], base_url: str, skip_live: bool = False) -> list[
                     "rxcui": d.get("rxcui"),
                     "brand_name": d.get("brand_name"),
                     "generic_name": d.get("generic_name"),
+                    "dosage_form": d.get("dosage_form"),
                 }
                 for d in drugs[:5]
             ],
@@ -120,6 +121,10 @@ def run_eval(cases: list[dict], base_url: str, skip_live: bool = False) -> list[
                 "rxcui": check_record.get("rxcui"),
                 "brand_name": check_record.get("brand_name"),
                 "generic_name": check_record.get("generic_name"),
+                # score.py --baseline compares this between runs (dosage_form_drift); without it
+                # the drift check had nothing to compare and always passed.
+                "dosage_form": check_record.get("dosage_form"),
+                "canonical_rxcui": check_record.get("canonical_rxcui"),
                 "has_approved_generic": check_record.get("has_approved_generic"),
                 "commercial_generic_available": check_record.get("commercial_generic_available"),
                 "substitution_status": check_record.get("substitution_status"),

@@ -553,3 +553,50 @@ test('RxNorm strength: concentration wins over a leading package quantity (insul
   assert.equal(extractRxNormStrength('24 HR venlafaxine 75 MG Extended Release Oral Capsule [Effexor]'), '75 mg');
   assert.equal(extractRxNormStrength('amoxicillin 500 MG / clavulanate 125 MG Oral Tablet [Augmentin]'), '500 mg');
 });
+
+test('RxNorm picker: I.V. brands -> Injection; plain PPI brands -> DR product (not granules/injection); Digihaler -> Sensor DPI', () => {
+  // Real RxNav concepts (2026-12-01)
+  const protonixRx = [
+    { rxcui: '284400', name: 'pantoprazole 40 MG Delayed Release Oral Tablet [Protonix]' },
+    { rxcui: '352125', name: 'pantoprazole 20 MG Delayed Release Oral Tablet [Protonix]' },
+    { rxcui: '763308', name: 'pantoprazole 40 MG Oral Granules [Protonix]' },
+    { rxcui: '885257', name: 'pantoprazole 40 MG Injection [Protonix]' },
+  ];
+  const prilosecRx = [
+    { rxcui: '207212', name: 'omeprazole 20 MG Delayed Release Oral Capsule [Prilosec]' },
+    { rxcui: '211691', name: 'omeprazole 10 MG Delayed Release Oral Capsule [Prilosec]' },
+    { rxcui: '213295', name: 'omeprazole 40 MG Delayed Release Oral Capsule [Prilosec]' },
+    { rxcui: '608796', name: 'omeprazole 20 MG Delayed Release Oral Tablet [Prilosec]' },
+    { rxcui: '797061', name: 'omeprazole 10 MG Granules for Oral Suspension [Prilosec]' },
+    { rxcui: '797065', name: 'omeprazole 2.5 MG Granules for Oral Suspension [Prilosec]' },
+  ];
+  const nexiumRx = [
+    { rxcui: '1297660', name: 'esomeprazole 2.5 MG Granules for Oral Suspension [Nexium]' },
+    { rxcui: '1297763', name: 'esomeprazole 5 MG Granules for Oral Suspension [Nexium]' },
+    { rxcui: '1743279', name: 'esomeprazole 20 MG Delayed Release Oral Tablet [Nexium]' },
+    { rxcui: '603536', name: 'esomeprazole 40 MG Injection [Nexium]' },
+    { rxcui: '606728', name: 'esomeprazole 20 MG Delayed Release Oral Capsule [Nexium]' },
+    { rxcui: '606731', name: 'esomeprazole 40 MG Delayed Release Oral Capsule [Nexium]' },
+    { rxcui: '861570', name: 'esomeprazole 10 MG Granules for Oral Suspension [Nexium]' },
+    { rxcui: '861576', name: 'esomeprazole 20 MG Granules for Oral Suspension [Nexium]' },
+    { rxcui: '861583', name: 'esomeprazole 40 MG Granules for Oral Suspension [Nexium]' },
+  ];
+  const proairRx = [
+    { rxcui: '1649961', name: '200 ACTUAT albuterol 0.09 MG/ACTUAT Dry Powder Inhaler [ProAir]' },
+    { rxcui: '2166797', name: 'Sensor 200 ACTUAT albuterol 0.09 MG/ACTUAT Dry Powder Inhaler [ProAir]' },
+    { rxcui: '745752', name: 'NDA021457 200 ACTUAT albuterol 0.09 MG/ACTUAT Metered Dose Inhaler [ProAir]' },
+  ];
+  const pick = (list, brandName, ing) => filterRxNormConcepts(list, { brandName, expectedIngredients: [ing] })[0];
+  for (const rev of [false, true]) {
+    const o = (l) => (rev ? [...l].reverse() : l);
+    assert.equal(pick(o(protonixRx), 'Protonix', 'pantoprazole').rxcui, '284400');
+    const iv = pick(o(protonixRx), 'Protonix I.v.', 'pantoprazole');
+    assert.equal(iv.rxcui, '885257');
+    assert.equal(extractRxNormDosageForm(iv.name), 'injection');
+    assert.equal(pick(o(protonixRx), 'Protonix IV', 'pantoprazole').rxcui, '885257');
+    assert.equal(extractRxNormDosageForm(pick(o(prilosecRx), 'Prilosec', 'omeprazole').name), 'delayed release oral capsule');
+    assert.equal(extractRxNormDosageForm(pick(o(nexiumRx), 'Nexium', 'esomeprazole').name), 'delayed release oral capsule');
+    assert.equal(pick(o(proairRx), 'Proair Digihaler', 'albuterol').rxcui, '2166797');
+    assert.equal(pick(o(proairRx), 'ProAir HFA', 'albuterol').rxcui, '745752');
+  }
+});

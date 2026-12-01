@@ -54,21 +54,31 @@ function run({ apply = false, dbPath = config.DB_PATH } = {}) {
       const gs = db.prepare('SELECT * FROM generic_status WHERE drug_id = ?').all(drug.id);
       const ma = db.prepare('SELECT * FROM market_availability WHERE drug_id = ?').all(drug.id);
 
-      const genericNadacRows = ma.filter(r =>
-        r.source === 'cms_nadac' &&
+      const nadacRows = ma.filter(r => r.source === 'cms_nadac');
+      const genericNadacRows = nadacRows.filter(r =>
         r.marketing_category !== 'NDA' &&
         !/\(Brand\)\s*$/i.test(r.package_description || '')
       );
 
       const rejectedIds = new Set();
-      for (const row of genericNadacRows) {
-        if (!matchesNadacIngredientProfile(row.package_description, drug.generic_name, false)) {
+      for (const row of nadacRows) {
+        const isBrandRow =
+          row.marketing_category === 'NDA' ||
+          /\(Brand\)\s*$/i.test(row.package_description || '');
+        const ok = matchesNadacIngredientProfile(
+          row.package_description,
+          drug.generic_name,
+          isBrandRow,
+          { drug, brandName: drug.brand_name }
+        );
+        if (!ok) {
           rejectedIds.add(row.id);
           rejectedRows.push({
             id: row.id,
             drug: drug.brand_name || drug.generic_name,
             rxcui: drug.rxcui,
             ndc: row.ndc,
+            marketing_category: row.marketing_category,
             description: row.package_description,
             date: row.nadac_effective_date,
           });

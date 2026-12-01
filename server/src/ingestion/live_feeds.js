@@ -11,6 +11,7 @@
  */
 
 const { recordIngestionRun } = require('./index');
+const { matchesDrugFormAndConcentration } = require('../detector/rules');
 
 const FETCH_TIMEOUT_MS = 12000;
 let cachedNadacDatasetId = null;
@@ -179,8 +180,20 @@ function extractRxNormBrand(name) {
   return m ? m[1].trim().toLowerCase() : null;
 }
 
+const RXNORM_ER_CONCEPT_REGEX = /\b(extended release|sustained release|controlled release|24 hr|16 hr|12 hr)\b/i;
+const BRAND_ER_REQUEST_REGEX = /\b(xr|er|cr|xl|la|sr|cd|extended|sustained|controlled|24hr)\b/i;
+
+function extractRxNormDosageForm(fullName) {
+  if (!fullName) return null;
+  const m = String(fullName).match(
+    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Oral Tablet|Oral Capsule)\b/i
+  );
+  return m ? m[1].toLowerCase() : null;
+}
+
 /**
- * Filter an RxNorm conceptProperties list by exact brand (when provided) and exact ingredient multiplicity.
+ * Filter an RxNorm conceptProperties list by exact brand (when provided), release type (IR vs ER),
+ * and exact ingredient multiplicity.
  */
 function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients = [] } = {}) {
   if (!Array.isArray(concepts) || concepts.length === 0) return [];
@@ -188,6 +201,13 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   const expectedIsMixedAmp = isMixedAmphetamineSet(expected);
   const expectedIsCombo = expected.length > 1 && !expectedIsMixedAmp;
   const brandLower = brandName ? brandName.trim().toLowerCase() : null;
+  const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
+
+  const preferRelease = (list) => {
+    if (list.length <= 1) return list;
+    const preferred = list.filter(p => RXNORM_ER_CONCEPT_REGEX.test(p.name || '') === requestedEr);
+    return preferred.length > 0 ? preferred : list;
+  };
 
   const matchesMultiplicity = (prop) => {
     if (expected.length === 0 || expectedIsMixedAmp) return true;
@@ -205,15 +225,15 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
     const exactBrandAndIng = concepts.filter(
       p => extractRxNormBrand(p.name) === brandLower && matchesMultiplicity(p)
     );
-    if (exactBrandAndIng.length > 0) return exactBrandAndIng;
+    if (exactBrandAndIng.length > 0) return preferRelease(exactBrandAndIng);
 
     const exactBrand = concepts.filter(p => extractRxNormBrand(p.name) === brandLower);
-    if (exactBrand.length > 0) return exactBrand;
+    if (exactBrand.length > 0) return preferRelease(exactBrand);
   }
 
   // 2. Otherwise enforce exact ingredient multiplicity & stems
   const byIng = concepts.filter(matchesMultiplicity);
-  return byIng.length > 0 ? byIng : [];
+  return byIng.length > 0 ? preferRelease(byIng) : [];
 }
 
 /**
@@ -256,13 +276,12 @@ async function fetchRxNormConcept(brandName, genericName, expectedIngredients = 
 
       const fullName = prop.name || '';
       const strengthMatch = fullName.match(/\b(\d+(?:\.\d+)?\s*(?:MG|MCG|ML|G|%|UNT)(?:\s*\/\s*\d+(?:\.\d+)?\s*(?:ML|MG|ACTUAT))?)\b/i);
-      const formMatch = fullName.match(/\b(Oral Tablet|Oral Capsule|Injectable Solution|Auto-Injector|Subcutaneous Solution|Ophthalmic Solution|Inhalation Powder|Metered Dose Inhaler|Delayed Release Oral Capsule|Extended Release Oral Tablet)\b/i);
       return {
         rxcui: String(prop.rxcui),
         name: fullName,
         tty,
         strength: strengthMatch ? strengthMatch[1].toLowerCase() : null,
-        dosage_form: formMatch ? formMatch[1].toLowerCase() : null,
+        dosage_form: extractRxNormDosageForm(fullName),
       };
     }
   }
@@ -535,6 +554,9 @@ function normalizeNadacPart(part) {
   }
   s = s
     .replace(/\bhctz\b/g, 'hydrochlorothiazide')
+    .replace(/\bdextroamph(?:et)?\b/g, 'dextroamphetamine')
+    .replace(/\bdextroamp\b/g, 'dextroamphetamine')
+    .replace(/\bamphet\b/g, 'amphetamine')
     .replace(NADAC_ABBREV_MODIFIER_REGEX, ' ')
     .replace(SALT_SUFFIX_REGEX, ' ')
     .replace(/\s+/g, ' ')
@@ -565,16 +587,33 @@ function matchesNadacIngredientProfile(
   isBrandQuery = false,
   options = {}
 ) {
-  if (isBrandQuery) return true;
+  const desc = String(ndcDescription || '').toUpperCase().trim();
+  if (!desc) return false;
+
+  // Enforce unified form-aware & insulin concentration rule for both brand and generic rows
+  if (options.drug && !matchesDrugFormAndConcentration(desc, options.drug)) {
+    return false;
+  }
+
+  if (isBrandQuery) {
+    // Brand queries must still match the expected brand name (blocks e.g. AFREZZA under Lantus/Humalog)
+    const brandName = String(options.brandName || options.drug?.brand_name || '').trim();
+    if (brandName) {
+      const brandLead = brandName.toUpperCase().split(/[\s\-]+/)[0];
+      if (brandLead.length >= 3) {
+        const escaped = brandLead.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (!new RegExp(`\\b${escaped}\\b`).test(desc)) return false;
+      }
+    }
+    return true;
+  }
+
   const allowDifferentSalt = options.allowDifferentSalt !== undefined
     ? Boolean(options.allowDifferentSalt)
     : ALLOW_DIFFERENT_SALT_FOR_NADAC;
 
   const expected = parseExpectedForNadac(expectedIngredients);
   if (expected.length === 0) return true;
-
-  const desc = String(ndcDescription || '').toUpperCase().trim();
-  if (!desc) return false;
 
   // Portion of the description before the first numeric strength token
   const namePart = desc.split(/\s+\d/)[0] || desc;
@@ -608,10 +647,16 @@ function matchesNadacIngredientProfile(
   return expected.every((exp, i) => candParts[i] === exp);
 }
 
-async function fetchCmsNadacPrices(searchKeyword, expectedIngredients = null, isBrandQuery = false) {
+async function fetchCmsNadacPrices(searchKeyword, expectedIngredients = null, isBrandQuery = false, options = {}) {
   const datasetId = await getLatestNadacDatasetId();
   if (!datasetId) return [];
-  const token = encodeURIComponent(`%${searchKeyword.toUpperCase().split(' ')[0]}%`);
+  const expectedParsed = parseExpectedForNadac(expectedIngredients);
+  // Mixed-salt amphetamines (Adderall XR / Mydayis) are listed in CMS NADAC as
+  // "DEXTROAMP-AMPHET ER" (Adderall XR) and "DEXTROAMPH-AMPHET ER" (Mydayis).
+  const rawToken = (!isBrandQuery && isMixedAmphetamineSet(expectedParsed))
+    ? 'DEXTROAMP%AMPHET'
+    : searchKeyword.toUpperCase().split(' ')[0];
+  const token = encodeURIComponent(`%${rawToken}%`);
   // Sort newest-first so we always get the latest weekly CMS NADAC survey (not Jan 1 rows)
   // and fetch up to 100 rows so multi-strength drugs retain coverage across strengths.
   const url = `https://data.medicaid.gov/api/1/datastore/query/${datasetId}/0?limit=100`
@@ -620,8 +665,8 @@ async function fetchCmsNadacPrices(searchKeyword, expectedIngredients = null, is
     + `&sorts[1][property]=effective_date&sorts[1][order]=desc`;
   const data = await fetchJsonSafe(url);
   const rows = data?.results || [];
-  if (!expectedIngredients || isBrandQuery) return rows;
-  return rows.filter(r => matchesNadacIngredientProfile(r.ndc_description, expectedIngredients, false));
+  if (!expectedIngredients && !isBrandQuery) return rows;
+  return rows.filter(r => matchesNadacIngredientProfile(r.ndc_description, expectedIngredients, isBrandQuery, options));
 }
 
 /**
@@ -676,7 +721,7 @@ async function ingestLiveDrug(db, seed) {
     ON CONFLICT(rxcui) DO UPDATE SET
       brand_name = COALESCE(excluded.brand_name, drugs.brand_name),
       generic_name = excluded.generic_name,
-      dosage_form = COALESCE(drugs.dosage_form, excluded.dosage_form),
+      dosage_form = COALESCE(excluded.dosage_form, drugs.dosage_form),
       strength = COALESCE(excluded.strength, drugs.strength),
       dosage_options = COALESCE(excluded.dosage_options, drugs.dosage_options),
       reference_brands = COALESCE(excluded.reference_brands, drugs.reference_brands),
@@ -710,14 +755,22 @@ async function ingestLiveDrug(db, seed) {
     return false;
   });
 
+  const resolvedDosageForm = seed.dosage_form || rxConcept?.dosage_form || existing?.dosage_form || null;
+  const nadacDrugCtx = {
+    brand_name: brandName || null,
+    generic_name: genericName,
+    dosage_form: resolvedDosageForm,
+    strength: existing?.strength || seed.strength || rxConcept?.strength || null,
+  };
+
   // For brand-only formulations (no TE-rated generic, e.g. Jornay PM), only pull brand NDCs/pricing
   // so generic NDCs from OTHER brands sharing the same ingredient (e.g. Ritalin/Concerta) never pollute this drug!
   const [ndcRows, nadacGenericRows, nadacBrandRows, dailyMedRows, rxIngredients] = await Promise.all([
     hasFdaApprovedGeneric
       ? fetchOpenFdaNdcs(genericName, expectedIngredients)
       : (brandName ? fetchJsonSafe(`https://api.fda.gov/drug/ndc.json?search=finished:true+AND+brand_name:${encodeURIComponent(`"${brandName}"`)}&limit=25`).then(d => d?.results || []) : Promise.resolve([])),
-    hasFdaApprovedGeneric ? fetchCmsNadacPrices(genericName, expectedIngredients, false) : Promise.resolve([]),
-    brandName ? fetchCmsNadacPrices(brandName, expectedIngredients, true) : Promise.resolve([]),
+    hasFdaApprovedGeneric ? fetchCmsNadacPrices(genericName, expectedIngredients, false, { drug: nadacDrugCtx }) : Promise.resolve([]),
+    brandName ? fetchCmsNadacPrices(brandName, expectedIngredients, true, { drug: nadacDrugCtx, brandName }) : Promise.resolve([]),
     fetchDailyMedSpls(brandName || genericName),
     fetchRxNormIngredients(rxcui),
   ]);
@@ -1723,6 +1776,7 @@ module.exports = {
   isMultiIngredientRxNormName,
   extractRxNormBrand,
   filterRxNormConcepts,
+  extractRxNormDosageForm,
   matchesNadacIngredientProfile,
   canonicalizeStrength,
   dedupeStrengths,

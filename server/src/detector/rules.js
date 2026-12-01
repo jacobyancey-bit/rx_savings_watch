@@ -75,6 +75,67 @@ function isSameCompany(a, b) {
   return x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `);
 }
 
+const ER_MARKER_REGEX = /\b(ER|XR|XL|SR|CR|LA|CD|ER24|EXTENDED|SUSTAINED|CONTROLLED|PROLONGED|24HR|12HR)\b/i;
+const INSULIN_CONC_300_REGEX = /\b(U300|300\s*UNIT(?:S)?\s*\/\s*ML)\b/i;
+const INSULIN_CONC_200_REGEX = /\b(U200|200\s*UNIT(?:S)?\s*\/\s*ML)\b/i;
+const INSULIN_CONC_100_REGEX = /\b(U100|100\s*UNIT(?:S)?\s*\/\s*ML)\b/i;
+const INHALED_INSULIN_REGEX = /\b(AFREZZA|INHALATION|INHALED|INHALER)\b/i;
+
+/**
+ * Unified form-aware & concentration-aware evidence filter shared by ingestion (live_feeds.js),
+ * availability checks (evaluateGenericAvailability), and matched savings (calculateMatchedSavings).
+ *
+ * Enforces:
+ *  - Inhaled insulin (e.g. Afrezza) never matches injectable insulins.
+ *  - Insulin concentration (U100 vs U200 vs U300) must agree when specified on both sides.
+ *  - Release type (ER vs IR) must agree when the drug is explicitly extended-release or IR-only.
+ */
+function matchesDrugFormAndConcentration(description, drug) {
+  if (!drug || !description) return true;
+  const desc = String(description).trim();
+  if (!desc) return true;
+
+  const brand = String(drug.brand_name || '');
+  const generic = String(drug.generic_name || '').toLowerCase();
+  const dosageForm = String(drug.dosage_form || '');
+  const strength = String(drug.strength || '');
+
+  // 1. Insulin route & concentration checks
+  if (generic.includes('insulin')) {
+    const drugIsInhaled = /inhal/i.test(dosageForm) || /afrezza/i.test(brand);
+    const candIsInhaled = INHALED_INSULIN_REGEX.test(desc);
+    if (!drugIsInhaled && candIsInhaled) return false;
+    if (drugIsInhaled && !candIsInhaled) return false;
+
+    const expHas100 = INSULIN_CONC_100_REGEX.test(strength);
+    const expHas200 = INSULIN_CONC_200_REGEX.test(strength);
+    const expHas300 = INSULIN_CONC_300_REGEX.test(strength);
+    if (expHas100 || expHas200 || expHas300) {
+      const cand300 = INSULIN_CONC_300_REGEX.test(desc);
+      const cand200 = INSULIN_CONC_200_REGEX.test(desc);
+      const cand100 = INSULIN_CONC_100_REGEX.test(desc);
+      if (cand300 && !expHas300) return false;
+      if (cand200 && !expHas200) return false;
+      if (cand100 && !expHas100) return false;
+    }
+  }
+
+  // 2. Release-type check (Extended Release vs Immediate Release)
+  const drugIsEr =
+    ER_MARKER_REGEX.test(brand) ||
+    /\b(EXTENDED|SUSTAINED|CONTROLLED|PROLONGED)\s+RELEASE\b/i.test(dosageForm);
+  const drugIsIrSolid =
+    !drugIsEr &&
+    /\b(TABLET|CAPSULE)\b/i.test(dosageForm) &&
+    !/\b(DELAYED|EXTENDED|SUSTAINED|CONTROLLED)\b/i.test(dosageForm);
+
+  const candIsEr = ER_MARKER_REGEX.test(desc);
+  if (drugIsEr && !candIsEr) return false;
+  if (drugIsIrSolid && candIsEr) return false;
+
+  return true;
+}
+
 /**
  * Evaluate Signal 2: Market Commercialization & Distribution
  * Requires evidence that a generic product is actually sold, not just approved or listed:
@@ -119,10 +180,14 @@ function evaluateCommercialSignal(marketRows, regulatorySignal, asOfDate, contex
   };
 
   const earliestApproval = regulatorySignal?.approval_date || null;
+  const drugContext = context.drug || null;
   let rejectedBeforeApproval = 0;
 
   const activeGenerics = marketRows.filter(m => {
     if (!isGenericRow(m)) return false;
+    if (drugContext && m.package_description && !matchesDrugFormAndConcentration(m.package_description, drugContext)) {
+      return false;
+    }
     const marketDate = m.marketing_start_date || m.nadac_effective_date;
     if (!marketDate) return false;
     if (marketDate > cutoff) return false;
@@ -217,6 +282,7 @@ function evaluateGenericAvailability(drug, genericStatuses, marketRows, asOfDate
   const regulatory = evaluateRegulatorySignal(genericStatuses || [], asOfDate);
   const commercial = evaluateCommercialSignal(marketRows || [], regulatory.signal, asOfDate, {
     brandName: distinctBrandName(drug),
+    drug,
   });
   return {
     approved: regulatory.satisfied,
@@ -261,7 +327,11 @@ function strengthFormKey(description) {
   else if (/CAPSULE|\bCAP\b/.test(desc)) form += 'cap';
   else if (/SOLUTION|SUSP|SYRUP|ELIXIR/.test(desc)) form += 'liq';
   else if (/INHAL|AEROSOL|DISKUS|ELLIPTA|HANDIHALER|RESPIMAT/.test(desc)) form += 'inh';
-  else if (/SYRINGE|VIAL|PEN|INJ|AUTOINJ|CARTRIDGE/.test(desc)) form += 'inj';
+  else if (/\b(VIAL|VL)\b/.test(desc)) form += 'inj-vial';
+  else if (/\b(PEN|KWIKPEN|KWKPN|FLEXPEN|FLEXTOUCH|SOLOSTAR|AUTOINJ|AUTOINJECTOR)\b/.test(desc)) form += 'inj-pen';
+  else if (/\b(CARTRIDGE|PENFILL)\b/.test(desc)) form += 'inj-cartridge';
+  else if (/\b(SYRINGE|SYR)\b/.test(desc)) form += 'inj-syringe';
+  else if (/INJ/.test(desc)) form += 'inj';
   else form += 'other';
   return `${Number(value.toFixed(6))}${unit}${per}|${form}`;
 }
@@ -280,9 +350,13 @@ function strengthFormKey(description) {
  * @returns {{ brandPrice: number|null, genericPrice: number|null, savingsPct: number|null, matchedKey: string|null, priceAnomaly: boolean }}
  */
 function calculateMatchedSavings(marketRows, options = {}) {
-  const isBrand = options.isBrand || ((m) => isBrandMarketRow(m, options.brandName || null));
-  const isGeneric = options.isGeneric || ((m) => !isBrand(m));
-  const priced = (marketRows || []).filter(m => Number(m.nadac_per_unit) > 0);
+  const opts = typeof options === 'string' ? { brandName: options } : (options || {});
+  const isBrand = opts.isBrand || ((m) => isBrandMarketRow(m, opts.brandName || opts.drug?.brand_name || null));
+  const isGeneric = opts.isGeneric || ((m) => !isBrand(m));
+  const priced = (marketRows || []).filter(m =>
+    Number(m.nadac_per_unit) > 0 &&
+    (!opts.drug || matchesDrugFormAndConcentration(m.package_description, opts.drug))
+  );
 
   const brandByKey = new Map();
   const genericByKey = new Map();
@@ -381,6 +455,7 @@ function evaluateSubstitutionStatus(genericStatuses, drugType = 'small_molecule'
 }
 
 module.exports = {
+  matchesDrugFormAndConcentration,
   evaluateRegulatorySignal,
   evaluateCommercialSignal,
   evaluateGenericAvailability,

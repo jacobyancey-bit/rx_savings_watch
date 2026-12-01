@@ -1,0 +1,216 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm } = require('../src/ingestion/live_feeds');
+const { evaluateGenericAvailability, calculateMatchedSavings } = require('../src/detector/rules');
+
+const ADDERALL_XR = {
+  brand_name: 'Adderall Xr',
+  generic_name: 'dextroamphetamine sulfate, dextroamphetamine saccharate, amphetamine sulfate and amphetamine aspartate',
+  dosage_form: 'capsule, extended release',
+  strength: '5 mg, 10 mg, 15 mg, 20 mg, 25 mg, 30 mg',
+  drug_type: 'small_molecule',
+};
+
+const CONCERTA = {
+  brand_name: 'Concerta',
+  generic_name: 'methylphenidate hydrochloride',
+  dosage_form: 'tablet, extended release',
+  strength: '18 mg, 27 mg, 36 mg, 54 mg',
+  drug_type: 'small_molecule',
+};
+
+const RITALIN = {
+  brand_name: 'Ritalin',
+  generic_name: 'methylphenidate hydrochloride',
+  dosage_form: 'tablet',
+  strength: '5 mg, 10 mg, 20 mg',
+  drug_type: 'small_molecule',
+};
+
+const LANTUS = {
+  brand_name: 'Lantus',
+  generic_name: 'insulin glargine',
+  dosage_form: 'injection, solution',
+  strength: '100 units/ml',
+  drug_type: 'biologic',
+};
+
+const BASAGLAR = {
+  brand_name: 'Basaglar Kwikpen',
+  generic_name: 'insulin glargine',
+  dosage_form: 'injection, solution',
+  strength: '100 units/ml',
+  drug_type: 'biologic',
+};
+
+const APPROVED_GENERIC = [{
+  application_number: 'ANDA200001',
+  applicant: 'GENERIC PHARMA',
+  approval_date: '2020-01-01',
+  is_approved_generic: 1,
+  te_code: 'AB',
+}];
+
+test('form-aware: Adderall IR tablet is rejected as evidence for Adderall XR', () => {
+  assert.equal(
+    matchesNadacIngredientProfile('ADDERALL 20 MG TABLET', ADDERALL_XR.generic_name, false, { drug: ADDERALL_XR }),
+    false
+  );
+  const res = evaluateGenericAvailability(ADDERALL_XR, APPROVED_GENERIC, [{
+    source: 'cms_nadac',
+    ndc: '54092038901',
+    marketing_category: 'ANDA',
+    is_commercialized: 1,
+    nadac_per_unit: 12.20,
+    nadac_effective_date: '2026-11-18',
+    pricing_unit: 'EA',
+    package_description: 'ADDERALL 20 MG TABLET',
+  }]);
+  assert.equal(res.available, false);
+});
+
+test('form-aware: methylphenidate IR tablet is rejected as evidence for Concerta (ER)', () => {
+  assert.equal(
+    matchesNadacIngredientProfile('METHYLPHENIDATE 20 MG TABLET', CONCERTA.generic_name, false, { drug: CONCERTA }),
+    false
+  );
+  const res = evaluateGenericAvailability(CONCERTA, APPROVED_GENERIC, [{
+    source: 'cms_nadac',
+    ndc: '00406112401',
+    marketing_category: 'ANDA',
+    is_commercialized: 1,
+    nadac_per_unit: 0.19,
+    nadac_effective_date: '2026-11-18',
+    pricing_unit: 'EA',
+    package_description: 'METHYLPHENIDATE 20 MG TABLET',
+  }]);
+  assert.equal(res.available, false);
+});
+
+test('form-aware: INSULIN GLARGINE SOLOSTAR U300 is rejected for Lantus and Basaglar (U100)', () => {
+  assert.equal(
+    matchesNadacIngredientProfile('INSULIN GLARGINE SOLOSTAR U300', LANTUS.generic_name, false, { drug: LANTUS }),
+    false
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('INSULIN GLARGINE SOLOSTAR U300', BASAGLAR.generic_name, false, { drug: BASAGLAR }),
+    false
+  );
+  const res = evaluateGenericAvailability(LANTUS, [{
+    application_number: 'BLA761100',
+    applicant: 'BIOSIMILAR CO',
+    approval_date: '2021-07-28',
+    is_approved_generic: 1,
+    biosimilar_status: 'interchangeable',
+  }], [{
+    source: 'cms_nadac',
+    ndc: '00955390003',
+    marketing_category: 'ANDA',
+    application_number: 'BLA761100',
+    is_commercialized: 1,
+    nadac_per_unit: 36.58,
+    nadac_effective_date: '2025-12-17',
+    pricing_unit: 'ML',
+    package_description: 'INSULIN GLARGINE SOLOSTAR U300',
+  }]);
+  assert.equal(res.available, false);
+});
+
+test('form-aware: AFREZZA inhaled insulin is rejected under injectable insulins even on brand query', () => {
+  assert.equal(
+    matchesNadacIngredientProfile(
+      'AFREZZA (REGULAR INSULIN) 4 UNIT CARTRIDGE',
+      LANTUS.generic_name,
+      true,
+      { drug: LANTUS }
+    ),
+    false
+  );
+  assert.equal(
+    matchesNadacIngredientProfile(
+      'LANTUS 100 UNIT/ML VIAL',
+      LANTUS.generic_name,
+      true,
+      { drug: LANTUS }
+    ),
+    true
+  );
+});
+
+test('form-aware: calculateMatchedSavings separates vials from pens and matches U100 vial-for-vial and pen-for-pen', () => {
+  // Brand vial ONLY vs generic pen ONLY must NOT match
+  const mismatch = calculateMatchedSavings([
+    { source: 'cms_nadac', marketing_category: 'NDA', nadac_per_unit: 6.36055, pricing_unit: 'ML', package_description: 'HUMALOG 100 UNIT/ML VIAL (Brand)' },
+    { source: 'cms_nadac', marketing_category: 'ANDA', nadac_per_unit: 10.20167, pricing_unit: 'ML', package_description: 'INSULIN LISPRO 100 UNIT/ML KWIKPEN' },
+  ], { brandName: 'Humalog' });
+  assert.equal(mismatch.matchedKey, null);
+
+  // Vial-for-vial matches cleanly (~62.2% savings)
+  const vialMatch = calculateMatchedSavings([
+    { source: 'cms_nadac', marketing_category: 'NDA', nadac_per_unit: 6.36055, pricing_unit: 'ML', package_description: 'HUMALOG 100 UNIT/ML VIAL (Brand)' },
+    { source: 'cms_nadac', marketing_category: 'ANDA', nadac_per_unit: 2.40542, pricing_unit: 'ML', package_description: 'INSULIN LISPRO 100 UNIT/ML VL' },
+  ], { brandName: 'Humalog' });
+  assert.equal(vialMatch.brandPrice, 6.36055);
+  assert.equal(vialMatch.genericPrice, 2.40542);
+  assert.ok(vialMatch.savingsPct > 60);
+
+  // Pen-for-pen matches cleanly
+  const penMatch = calculateMatchedSavings([
+    { source: 'cms_nadac', marketing_category: 'NDA', nadac_per_unit: 10.16949, pricing_unit: 'ML', package_description: 'HUMALOG 100 UNIT/ML KWIKPEN (Brand)' },
+    { source: 'cms_nadac', marketing_category: 'ANDA', nadac_per_unit: 10.20167, pricing_unit: 'ML', package_description: 'INSULIN LISPRO 100 UNIT/ML KWIKPEN' },
+  ], { brandName: 'Humalog' });
+  assert.equal(penMatch.brandPrice, 10.16949);
+  assert.equal(penMatch.genericPrice, 10.20167);
+});
+
+test('form-aware must-match: ER-for-ER, IR-for-IR, and U100-for-U100 still match', () => {
+  assert.equal(
+    matchesNadacIngredientProfile('DEXTROAMPHETAMINE-AMPHETAMINE ER 20 MG CAP', ADDERALL_XR.generic_name, false, { drug: ADDERALL_XR }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('DEXTROAMP-AMPHET ER 15 MG CAP', ADDERALL_XR.generic_name, false, { drug: ADDERALL_XR }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('DEXTROAMPH-AMPHET ER 25 MG CAP', ADDERALL_XR.generic_name, false, { drug: ADDERALL_XR }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('METHYLPHENIDATE ER 36 MG TAB', CONCERTA.generic_name, false, { drug: CONCERTA }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('METHYLPHENIDATE 20 MG TABLET', RITALIN.generic_name, false, { drug: RITALIN }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('INSULIN GLARGINE 100 UNIT/ML PEN', LANTUS.generic_name, false, { drug: LANTUS }),
+    true
+  );
+});
+
+test('RxNorm concept picker: prefers IR Lyrica capsule over Lyrica CR extended-release tablet when "Lyrica" is requested', () => {
+  const rxConcepts = [
+    { rxcui: '1994389', name: '24 HR pregabalin 165 MG Extended Release Oral Tablet [Lyrica]' },
+    { rxcui: '617993', name: 'pregabalin 100 MG Oral Capsule [Lyrica]' },
+  ];
+  const picked = filterRxNormConcepts(rxConcepts, {
+    brandName: 'Lyrica',
+    expectedIngredients: ['pregabalin'],
+  });
+  assert.equal(picked[0].rxcui, '617993');
+
+  // When ER IS requested (e.g. "Lyrica CR"), prefer the ER concept
+  const pickedCr = filterRxNormConcepts(rxConcepts, {
+    brandName: 'Lyrica CR',
+    expectedIngredients: ['pregabalin'],
+  });
+  assert.equal(pickedCr[0].rxcui, '1994389');
+
+  // Inherently ER-only brand (Mydayis) still preserves "extended release oral capsule"
+  assert.equal(
+    extractRxNormDosageForm('16 HR amphetamine aspartate 6.25 MG / amphetamine sulfate 6.25 MG Extended Release Oral Capsule [Mydayis]'),
+    'extended release oral capsule'
+  );
+});

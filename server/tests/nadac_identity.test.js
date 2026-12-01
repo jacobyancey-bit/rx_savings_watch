@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   matchesNadacIngredientProfile,
   matchesExpectedIngredients,
+  buildNadacQueryTokens,
 } = require('../src/ingestion/live_feeds');
 
 // Realistic CMS NADAC ndc_description strings for stereoisomer / active-metabolite pairs
@@ -212,4 +213,46 @@ test('NADAC identity: OTC store-brand and pediatric prefixes still match while d
     matchesNadacIngredientProfile('FT NAPROXEN SODIUM 220 MG CAP', 'naproxen', false),
     true
   );
+});
+
+test('NADAC combo abbreviations: Caduet, Hyzaar, Augmentin, Bactrim match and generate clinical-order query tokens', () => {
+  // Real CMS NADAC combo strings must match their 2-ingredient drugs
+  assert.equal(
+    matchesNadacIngredientProfile('AMLODIPINE-ATORVAST 10-40 MG', 'amlodipine and atorvastatin', false),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('LOSARTAN-HYDROCHLOROTHIAZIDE 100-25 MG TAB', 'losartan potassium and hydrochlorothiazide', false),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('AMOX-CLAV 400-57 MG/5 ML SUSP', 'amoxicillin and clavulanate potassium', false),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('SULFAMETHOXAZOLE-TMP DS TABLET', 'sulfamethoxazole and trimethoprim', false),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('SULFAMETHOXAZOLE-TMP SS TABLET', 'sulfamethoxazole and trimethoprim', false),
+    true
+  );
+
+  // Single-ingredient drugs must STILL reject these combo rows
+  assert.equal(matchesNadacIngredientProfile('AMLODIPINE-ATORVAST 10-40 MG', 'amlodipine', false), false);
+  assert.equal(matchesNadacIngredientProfile('AMOX-CLAV 400-57 MG/5 ML SUSP', 'amoxicillin', false), false);
+  assert.equal(matchesNadacIngredientProfile('SULFAMETHOXAZOLE-TMP DS TABLET', 'sulfamethoxazole', false), false);
+
+  // Query tokens must preserve clinical order and include CMS abbreviations/prefixes
+  const hyzaarTokens = buildNadacQueryTokens('losartan potassium and hydrochlorothiazide', 'losartan potassium and hydrochlorothiazide', false);
+  assert.ok(hyzaarTokens.some(t => t.startsWith('%LOSART') && (t.includes('HYDRO') || t.includes('HCTZ'))), `Hyzaar tokens: ${hyzaarTokens}`);
+
+  const caduetTokens = buildNadacQueryTokens('amlodipine and atorvastatin', 'amlodipine and atorvastatin', false);
+  assert.ok(caduetTokens.some(t => t.includes('AMLOD') && t.includes('ATORV')), `Caduet tokens: ${caduetTokens}`);
+
+  const augmentinTokens = buildNadacQueryTokens('amoxicillin and clavulanate potassium', 'amoxicillin and clavulanate potassium', false);
+  assert.ok(augmentinTokens.some(t => t.includes('AMOX') && t.includes('CLAV')), `Augmentin tokens: ${augmentinTokens}`);
+
+  const bactrimTokens = buildNadacQueryTokens('sulfamethoxazole and trimethoprim', 'sulfamethoxazole and trimethoprim', false);
+  assert.ok(bactrimTokens.some(t => t.includes('SULFA') && t.includes('TMP')), `Bactrim tokens: ${bactrimTokens}`);
 });

@@ -548,7 +548,7 @@ async function getLatestNadacDatasetId() {
 const ALLOW_DIFFERENT_SALT_FOR_NADAC = true;
 
 // CMS NADAC abbreviated salt & dosage/release/device modifiers that appear before the numeric strength.
-const NADAC_ABBREV_MODIFIER_REGEX = /\b(dr|er|xr|sr|cr|la|xl|cd|ec|ir|hfa|odt|otc|iv|im|sc|sq|sl|inj|tab|tabs|tablet|cap|caps|capsule|sol|soln|susp|syr|oint|crm|gel|lot|pat|pen|vl|vial|spr|inh|powd|pkt|chw|loz|supp|drops|brand|oral|topical|ophth|otic|nasal|mcr|macrocrystalline|flexpen|penfill|kwikpen|solostar|flextouch|max|solo|u300|u200|u100|jr|mag|succ|succnt|hbr|tart|besyl|pot|sod|calc|sulf|sul|phos|fum|mal|acet|citr|brom|chlor|oxal|mesyl|hyc|hyclate|hydrobromide|oxalate|hemifumarate|succinate|fumarate|maleate|besylate|tartrate|mesylate|calcium|magnesium|sodium|potassium|hydrochloride|dihydrochloride|hcl|sulfate|phosphate|acetate|citrate)\b/gi;
+const NADAC_ABBREV_MODIFIER_REGEX = /\b(dr|er|xr|sr|cr|la|xl|cd|ec|ir|ds|ss|hfa|odt|otc|iv|im|sc|sq|sl|inj|tab|tabs|tablet|cap|caps|capsule|sol|soln|susp|syr|oint|crm|gel|lot|pat|pen|vl|vial|spr|inh|powd|pkt|chw|loz|supp|drops|brand|oral|topical|ophth|otic|nasal|mcr|macrocrystalline|flexpen|penfill|kwikpen|solostar|flextouch|max|solo|u300|u200|u100|jr|mag|succ|succnt|hbr|tart|besyl|pot|sod|calc|sulf|sul|phos|fum|mal|acet|citr|brom|chlor|oxal|mesyl|hyc|hyclate|hydrobromide|oxalate|hemifumarate|succinate|fumarate|maleate|besylate|tartrate|mesylate|calcium|magnesium|sodium|potassium|hydrochloride|dihydrochloride|hcl|sulfate|phosphate|acetate|citrate)\b/gi;
 
 // Leading OTC store-brand / pediatric prefixes that CMS NADAC prepends before the drug name.
 const NADAC_LEADING_PREFIX_REGEX = /^(?:gnp|gs|ft|qc|hm|sm|ra|eq|sb|cvs|walgreens|children|childrens|child|infant|infants|adult|adults)\s+/i;
@@ -570,6 +570,10 @@ function normalizeNadacPart(part) {
   }
   s = s
     .replace(/\bhctz\b/g, 'hydrochlorothiazide')
+    .replace(/\btmp\b/g, 'trimethoprim')
+    .replace(/\bamox\b/g, 'amoxicillin')
+    .replace(/\bclav\b/g, 'clavulanate')
+    .replace(/\batorvast\b/g, 'atorvastatin')
     .replace(/\bdextroamph(?:et)?\b/g, 'dextroamphetamine')
     .replace(/\bdextroamp\b/g, 'dextroamphetamine')
     .replace(/\bamphet\b/g, 'amphetamine')
@@ -732,13 +736,32 @@ function buildNadacQueryTokens(searchKeyword, expectedIngredients = null, isBran
     return tokens;
   }
 
-  // 2. Multi-ingredient combos (prevent single-ingredient rows from crowding out combos)
+  // 2. Multi-ingredient combos (preserve clinical order + handle CMS NADAC abbreviations/truncation
+  //    such as AMLODIPINE-ATORVAST, LOSARTAN-HYDROCHLOROTHIAZIDE, AMOX-CLAV, SULFAMETHOXAZOLE-TMP)
   if (expectedParsed.length >= 2) {
-    const w1 = expectedParsed[0].split(' ')[0].toUpperCase();
-    const w2 = expectedParsed[1].split(' ')[0].toUpperCase();
+    const COMBO_ABBREV = {
+      HYDROCHLOROTHIAZIDE: 'HCTZ',
+      TRIMETHOPRIM: 'TMP',
+      AMOXICILLIN: 'AMOX',
+      CLAVULANATE: 'CLAV',
+    };
+    const rawOrdered = String(searchKeyword || '')
+      .split(/\s+and\s+|[,\/]/i)
+      .map(p => p.trim().toUpperCase().replace(/[^A-Z0-9\s]/g, ' ').split(/\s+/)[0])
+      .filter(Boolean);
+    const w1 = rawOrdered[0] || expectedParsed[0].split(' ')[0].toUpperCase();
+    const w2 = rawOrdered[1] || expectedParsed[1].split(' ')[0].toUpperCase();
     if (w1 && w2) {
-      if (isEr) add(`%${w1}%${w2}%ER%`);
-      add(`%${w1}%${w2}%`);
+      const p1 = w1.slice(0, 6);
+      const p2 = w2.slice(0, 5);
+      const a1 = COMBO_ABBREV[w1] || p1;
+      const a2 = COMBO_ABBREV[w2] || p2;
+      if (isEr) {
+        add(`%${p1}%${p2}%ER%`);
+        if (a1 !== p1 || a2 !== p2) add(`%${a1}%${a2}%ER%`);
+      }
+      add(`%${p1}%${p2}%`);
+      if (a1 !== p1 || a2 !== p2) add(`%${a1}%${a2}%`);
     }
   }
 

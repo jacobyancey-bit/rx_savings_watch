@@ -18,6 +18,56 @@ HERE = Path(__file__).resolve().parent
 OUT_PATH = HERE / "data" / "cases.json"
 
 
+# Strict identity for cases whose generic status is scored: the top search result must be one
+# of these brands, or an unbranded generic with exactly these ingredients (score._is_drug).
+IDENTITY: dict[str, tuple[list[str], list[str]]] = {
+    "Lipitor": (["lipitor"], ["atorvastatin"]),
+    "Crestor": (["crestor"], ["rosuvastatin"]),
+    "Synthroid": (["synthroid"], ["levothyroxine"]),
+    "Plavix": (["plavix"], ["clopidogrel"]),
+    "Norvasc": (["norvasc"], ["amlodipine"]),
+    "Zoloft": (["zoloft"], ["sertraline"]),
+    "Prozac": (["prozac"], ["fluoxetine"]),
+    "Lexapro": (["lexapro"], ["escitalopram"]),
+    "Lyrica": (["lyrica"], ["pregabalin"]),
+    "Celebrex": (["celebrex"], ["celecoxib"]),
+    "Adderall": (["adderall"], ["amphetamine"]),
+    "Advair": (["advair"], ["fluticasone", "salmeterol"]),
+    "Metformin": (["glucophage"], ["metformin"]),
+    "Lisinopril": (["prinivil", "zestril"], ["lisinopril"]),
+    "Losartan": (["cozaar"], ["losartan"]),
+    "Omeprazole": (["prilosec"], ["omeprazole"]),
+    "Gabapentin": (["neurontin"], ["gabapentin"]),
+    "Symbicort": (["symbicort"], ["budesonide", "formoterol"]),
+    # Boundary cases: DR vs ER release classes, U100 vs U300 insulin, combination product
+    "Depakote": (["depakote"], ["divalproex"]),
+    "Depakote ER": (["depakote er"], ["divalproex"]),
+    "Lantus": (["lantus"], ["insulin glargine"]),
+    "Hyzaar": (["hyzaar"], ["losartan", "hydrochlorothiazide"]),
+    "Ozempic": (["ozempic"], []),
+    "Wegovy": (["wegovy"], []),
+    "Rybelsus": (["rybelsus"], []),
+    "Mounjaro": (["mounjaro"], []),
+    "Zepbound": (["zepbound"], []),
+    "Jardiance": (["jardiance"], []),
+    "Dupixent": (["dupixent"], []),
+    "Skyrizi": (["skyrizi"], []),
+    "Rinvoq": (["rinvoq"], []),
+    "Cosentyx": (["cosentyx"], []),
+    "Taltz": (["taltz"], []),
+    "Otezla": (["otezla"], []),
+    "Trulicity": (["trulicity"], []),
+    "Enbrel": (["enbrel"], []),
+}
+# Brand-only cases list no ingredients on purpose: semaglutide alone would let Wegovy stand
+# in for Ozempic, so only the named brand counts.
+
+
+def _identity(query: str) -> dict:
+    brands, ingredients = IDENTITY[query]
+    return {"accept_brands": brands, "require_ingredients": ingredients}
+
+
 def build_cases() -> list[dict]:
     cases: list[dict] = []
 
@@ -41,6 +91,11 @@ def build_cases() -> list[dict]:
         ("Omeprazole", ["omeprazole", "prilosec"]),
         ("Gabapentin", ["gabapentin", "neurontin"]),
         ("Symbicort", ["symbicort", "budesonide", "formoterol"]),
+        # Boundary cases: DR vs ER (Depakote vs Depakote ER), U100 vs U300 insulin (Lantus), combo (Hyzaar)
+        ("Depakote", ["depakote", "divalproex"]),
+        ("Depakote ER", ["depakote er", "divalproex"]),
+        ("Lantus", ["lantus", "insulin glargine"]),
+        ("Hyzaar", ["hyzaar", "losartan", "hydrochlorothiazide"]),
     ]
     for i, (query, expect_any) in enumerate(generic_available, start=1):
         cases.append({
@@ -48,8 +103,9 @@ def build_cases() -> list[dict]:
             "category": "generic_available",
             "query": query,
             "expect_match_any": expect_any,
+            **_identity(query),
             "expect_generic_available": True,
-            "allow_live": False,
+            "allow_live": query == "Depakote ER",
         })
 
     # 2. Brand-only (patent-protected / no commercial small-molecule generic)
@@ -67,6 +123,9 @@ def build_cases() -> list[dict]:
         ("Taltz", ["taltz", "ixekizumab"]),
         ("Otezla", ["otezla", "apremilast"]),
         ("Trulicity", ["trulicity", "dulaglutide"]),
+        # FDA-approved biosimilars NOT yet sold in the U.S. (patent-blocked):
+        # - FDA Drugs@FDA BLA761042 (Erelzi, Sandoz, approved 2016-08-30; 0 finished commercial NDCs in OpenFDA NDC)
+        # - FDA Drugs@FDA BLA761066 (Eticovo, Samsung Bioepis Co Ltd, approved 2019-04-25; 0 finished commercial NDCs in OpenFDA NDC)
         ("Enbrel", ["enbrel", "etanercept"]),
     ]
     for i, (query, expect_any) in enumerate(brand_only, start=1):
@@ -75,6 +134,7 @@ def build_cases() -> list[dict]:
             "category": "brand_only",
             "query": query,
             "expect_match_any": expect_any,
+            **_identity(query),
             "expect_generic_available": False,
             "allow_live": False,
         })

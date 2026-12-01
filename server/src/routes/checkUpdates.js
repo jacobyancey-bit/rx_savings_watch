@@ -147,7 +147,7 @@ function createCheckUpdatesRouter(db) {
       // current price from a stale one (CMS publishes NADAC weekly).
       const brandForRows = distinctBrandName(drug);
       const genericNadacAsOf = marketRows
-        .filter(m => m.source === 'cms_nadac' && m.nadac_effective_date && !isBrandMarketRow(m, brandForRows))
+        .filter(m => m.source === 'cms_nadac' && m.nadac_effective_date && m.nadac_effective_date <= today && !isBrandMarketRow(m, brandForRows))
         .map(m => m.nadac_effective_date)
         .sort()
         .pop() || null;

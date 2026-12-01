@@ -7,6 +7,12 @@
       "lipitor",
       "atorvastatin"
     ],
+    "accept_brands": [
+      "lipitor"
+    ],
+    "require_ingredients": [
+      "atorvastatin"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -16,6 +22,12 @@
     "query": "Crestor",
     "expect_match_any": [
       "crestor",
+      "rosuvastatin"
+    ],
+    "accept_brands": [
+      "crestor"
+    ],
+    "require_ingredients": [
       "rosuvastatin"
     ],
     "expect_generic_available": true,
@@ -29,6 +41,12 @@
       "synthroid",
       "levothyroxine"
     ],
+    "accept_brands": [
+      "synthroid"
+    ],
+    "require_ingredients": [
+      "levothyroxine"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -38,6 +56,12 @@
     "query": "Plavix",
     "expect_match_any": [
       "plavix",
+      "clopidogrel"
+    ],
+    "accept_brands": [
+      "plavix"
+    ],
+    "require_ingredients": [
       "clopidogrel"
     ],
     "expect_generic_available": true,
@@ -51,6 +75,12 @@
       "norvasc",
       "amlodipine"
     ],
+    "accept_brands": [
+      "norvasc"
+    ],
+    "require_ingredients": [
+      "amlodipine"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -60,6 +90,12 @@
     "query": "Zoloft",
     "expect_match_any": [
       "zoloft",
+      "sertraline"
+    ],
+    "accept_brands": [
+      "zoloft"
+    ],
+    "require_ingredients": [
       "sertraline"
     ],
     "expect_generic_available": true,
@@ -73,6 +109,12 @@
       "prozac",
       "fluoxetine"
     ],
+    "accept_brands": [
+      "prozac"
+    ],
+    "require_ingredients": [
+      "fluoxetine"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -82,6 +124,12 @@
     "query": "Lexapro",
     "expect_match_any": [
       "lexapro",
+      "escitalopram"
+    ],
+    "accept_brands": [
+      "lexapro"
+    ],
+    "require_ingredients": [
       "escitalopram"
     ],
     "expect_generic_available": true,
@@ -95,6 +143,12 @@
       "lyrica",
       "pregabalin"
     ],
+    "accept_brands": [
+      "lyrica"
+    ],
+    "require_ingredients": [
+      "pregabalin"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -104,6 +158,12 @@
     "query": "Celebrex",
     "expect_match_any": [
       "celebrex",
+      "celecoxib"
+    ],
+    "accept_brands": [
+      "celebrex"
+    ],
+    "require_ingredients": [
       "celecoxib"
     ],
     "expect_generic_available": true,
@@ -118,6 +178,12 @@
       "amphetamine",
       "dextroamphetamine"
     ],
+    "accept_brands": [
+      "adderall"
+    ],
+    "require_ingredients": [
+      "amphetamine"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -127,6 +193,13 @@
     "query": "Advair",
     "expect_match_any": [
       "advair",
+      "fluticasone",
+      "salmeterol"
+    ],
+    "accept_brands": [
+      "advair"
+    ],
+    "require_ingredients": [
       "fluticasone",
       "salmeterol"
     ],
@@ -141,6 +214,12 @@
       "metformin",
       "glucophage"
     ],
+    "accept_brands": [
+      "glucophage"
+    ],
+    "require_ingredients": [
+      "metformin"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -153,6 +232,13 @@
       "prinivil",
       "zestril"
     ],
+    "accept_brands": [
+      "prinivil",
+      "zestril"
+    ],
+    "require_ingredients": [
+      "lisinopril"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -163,6 +249,12 @@
     "expect_match_any": [
       "losartan",
       "cozaar"
+    ],
+    "accept_brands": [
+      "cozaar"
+    ],
+    "require_ingredients": [
+      "losartan"
     ],
     "expect_generic_available": true,
     "allow_live": false
@@ -175,6 +267,12 @@
       "omeprazole",
       "prilosec"
     ],
+    "accept_brands": [
+      "prilosec"
+    ],
+    "require_ingredients": [
+      "omeprazole"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -185,6 +283,12 @@
     "expect_match_any": [
       "gabapentin",
       "neurontin"
+    ],
+    "accept_brands": [
+      "neurontin"
+    ],
+    "require_ingredients": [
+      "gabapentin"
     ],
     "expect_generic_available": true,
     "allow_live": false
@@ -198,6 +302,83 @@
       "budesonide",
       "formoterol"
     ],
+    "accept_brands": [
+      "symbicort"
+    ],
+    "require_ingredients": [
+      "budesonide",
+      "formoterol"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G19",
+    "category": "generic_available",
+    "query": "Depakote",
+    "expect_match_any": [
+      "depakote",
+      "divalproex"
+    ],
+    "accept_brands": [
+      "depakote"
+    ],
+    "require_ingredients": [
+      "divalproex"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G20",
+    "category": "generic_available",
+    "query": "Depakote ER",
+    "expect_match_any": [
+      "depakote er",
+      "divalproex"
+    ],
+    "accept_brands": [
+      "depakote er"
+    ],
+    "require_ingredients": [
+      "divalproex"
+    ],
+    "expect_generic_available": true,
+    "allow_live": true
+  },
+  {
+    "id": "G21",
+    "category": "generic_available",
+    "query": "Lantus",
+    "expect_match_any": [
+      "lantus",
+      "insulin glargine"
+    ],
+    "accept_brands": [
+      "lantus"
+    ],
+    "require_ingredients": [
+      "insulin glargine"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G22",
+    "category": "generic_available",
+    "query": "Hyzaar",
+    "expect_match_any": [
+      "hyzaar",
+      "losartan",
+      "hydrochlorothiazide"
+    ],
+    "accept_brands": [
+      "hyzaar"
+    ],
+    "require_ingredients": [
+      "losartan",
+      "hydrochlorothiazide"
+    ],
     "expect_generic_available": true,
     "allow_live": false
   },
@@ -209,6 +390,10 @@
       "ozempic",
       "semaglutide"
     ],
+    "accept_brands": [
+      "ozempic"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -220,6 +405,10 @@
       "wegovy",
       "semaglutide"
     ],
+    "accept_brands": [
+      "wegovy"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -231,6 +420,10 @@
       "rybelsus",
       "semaglutide"
     ],
+    "accept_brands": [
+      "rybelsus"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -242,6 +435,10 @@
       "mounjaro",
       "tirzepatide"
     ],
+    "accept_brands": [
+      "mounjaro"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -253,6 +450,10 @@
       "zepbound",
       "tirzepatide"
     ],
+    "accept_brands": [
+      "zepbound"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -264,6 +465,10 @@
       "jardiance",
       "empagliflozin"
     ],
+    "accept_brands": [
+      "jardiance"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -275,6 +480,10 @@
       "dupixent",
       "dupilumab"
     ],
+    "accept_brands": [
+      "dupixent"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -286,6 +495,10 @@
       "skyrizi",
       "risankizumab"
     ],
+    "accept_brands": [
+      "skyrizi"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -297,6 +510,10 @@
       "rinvoq",
       "upadacitinib"
     ],
+    "accept_brands": [
+      "rinvoq"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -308,6 +525,10 @@
       "cosentyx",
       "secukinumab"
     ],
+    "accept_brands": [
+      "cosentyx"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -319,6 +540,10 @@
       "taltz",
       "ixekizumab"
     ],
+    "accept_brands": [
+      "taltz"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -330,6 +555,10 @@
       "otezla",
       "apremilast"
     ],
+    "accept_brands": [
+      "otezla"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -341,6 +570,10 @@
       "trulicity",
       "dulaglutide"
     ],
+    "accept_brands": [
+      "trulicity"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },
@@ -352,6 +585,10 @@
       "enbrel",
       "etanercept"
     ],
+    "accept_brands": [
+      "enbrel"
+    ],
+    "require_ingredients": [],
     "expect_generic_available": false,
     "allow_live": false
   },

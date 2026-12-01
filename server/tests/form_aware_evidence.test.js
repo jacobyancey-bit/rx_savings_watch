@@ -286,6 +286,14 @@ test('NADAC query narrowing: builds form/salt/multi-word tokens to avoid crowd-o
     drug: { brand_name: 'Wellbutrin Xl', generic_name: 'bupropion hydrochloride', dosage_form: 'extended release oral tablet' },
   });
   assert.ok(wellbutrinTokens.includes('%BUPROPION%ER%'));
+
+  // DR drug with different salt allowed (Prilosec = omeprazole magnesium DR):
+  // must query prefix-anchored "OMEPRAZOLE%DR%" FIRST so ESOMEPRAZOLE never crowds it out
+  // and plain OMEPRAZOLE DR capsules are fetched instead of only OTC OMEPRAZOLE MAG 20.6 MG.
+  const prilosecTokens = buildNadacQueryTokens('omeprazole magnesium', 'omeprazole magnesium', false, {
+    drug: { brand_name: 'Prilosec', generic_name: 'omeprazole magnesium', dosage_form: 'delayed release oral capsule' },
+  });
+  assert.equal(prilosecTokens[0], 'OMEPRAZOLE%DR%');
 });
 
 test('form-aware release classes: DR matches DR only, ER matches ER only, IR matches IR only (Depakote DR vs Depakote ER)', () => {

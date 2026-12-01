@@ -415,9 +415,18 @@ async function fetchDrugsAtFda(genericName, brandName, drugType = 'small_molecul
       // FDA Orange Book Rule:
       // - If the reference brand NDA is ACTIVELY marketed and has NO TE code (e.g. Jornay PM, Ozempic, Jardiance),
       //   ZERO therapeutically equivalent generics exist -> return strictly [refNda] (Brand Name Only).
-      // - If the entire reference brand NDA is DISCONTINUED (e.g. Glucophage, Prinivil, Prilosec), FDA removes
-      //   the brand's TE code when moving it to the Discontinued Section, so fall through to Step B to fetch active generic ANDAs.
-      if (teCodes.length === 0 && !isEntireBrandDiscontinued) {
+      // - If the entire reference brand NDA is DISCONTINUED (e.g. Glucophage, Prinivil), OR another NDA for the
+      //   same brand is discontinued/OTC (e.g. Prilosec has active pediatric suspension NDA022056 alongside
+      //   discontinued/OTC Prilosec NDA019810/NDA021229 with approved ANDAs), fall through to Step B to fetch active generic ANDAs.
+      const hasDiscontinuedOrOtcSibling = ndaCandidates.some(a => {
+        if (a.application_number === refNda.application_number) return false;
+        const prods = a.products || [];
+        return prods.length > 0 && prods.every(p => {
+          const ms = (p.marketing_status || '').toLowerCase();
+          return ms === 'discontinued' || ms === 'over-the-counter';
+        });
+      });
+      if (teCodes.length === 0 && !isEntireBrandDiscontinued && !hasDiscontinuedOrOtcSibling) {
         return [refNda];
       }
 
@@ -743,6 +752,7 @@ function buildNadacQueryTokens(searchKeyword, expectedIngredients = null, isBran
   const expectedParsed = parseExpectedForNadac(expectedIngredients);
   const drug = options.drug || {};
   const isEr = NADAC_ER_HINT_REGEX.test(`${drug.brand_name || ''} ${drug.dosage_form || ''}`);
+  const isDr = !isEr && /\b(DR|EC|DELAYED|ENTERIC)\b/i.test(`${drug.brand_name || ''} ${drug.dosage_form || ''}`);
 
   // 1. Mixed-salt amphetamines (Adderall XR / Mydayis)
   if (isMixedAmphetamineSet(expectedParsed)) {
@@ -786,6 +796,13 @@ function buildNadacQueryTokens(searchKeyword, expectedIngredients = null, isBran
     add(`%${fullMoiety}%`);
   }
 
+  // 3b. DR drugs (e.g. Prilosec = omeprazole magnesium DR): prefix-anchored "OMEPRAZOLE%DR%"
+  // avoids prefix-superstring crowd-out (ESOMEPRAZOLE) and fetches plain OMEPRAZOLE DR capsules
+  // alongside OMEPRAZOLE MAG DR when ALLOW_DIFFERENT_SALT_FOR_NADAC is true.
+  if (isDr && expectedParsed.length === 1) {
+    add(`${firstWord}%DR%`);
+  }
+
   // 4. Salt-narrowed token when generic_name specifies a non-HCl salt (e.g. metoprolol tartrate -> %METOPROLOL%TART%)
   let saltPrefix = null;
   for (let i = 1; i < words.length; i++) {
@@ -809,7 +826,8 @@ function buildNadacQueryTokens(searchKeyword, expectedIngredients = null, isBran
     }
   }
 
-  // 6. Base fallback
+  // 6. Base fallback (prefix-anchored first to avoid prefix-superstring crowd-out, then contains)
+  add(`${firstWord}%`);
   add(`%${firstWord}%`);
   return tokens;
 }
@@ -939,7 +957,10 @@ async function ingestLiveDrug(db, seed) {
 
   // Fetch FDA Drugs@FDA first so we know if this brand has an approved TE-rated generic
   const fdaApps = await fetchDrugsAtFda(genericName, brandName, drugType, expectedIngredients);
-  const hasFdaApprovedGeneric = fdaApps.some(app => {
+  const hasExistingApprovedGeneric = Boolean(
+    db.prepare('SELECT 1 FROM generic_status WHERE drug_id = ? AND is_approved_generic = 1 LIMIT 1').get(drugId)
+  );
+  const hasFdaApprovedGeneric = hasExistingApprovedGeneric || fdaApps.some(app => {
     const appNo = app.application_number || '';
     if (appNo.startsWith('ANDA')) return true;
     if (appNo.startsWith('BLA') && drugType === 'biologic') {

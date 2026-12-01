@@ -10,17 +10,60 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime as dt
 import json
 import math
+import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_CASES = HERE / "data" / "cases.json"
 
+# CMS publishes NADAC weekly; a generic price older than this is treated as stale.
+MAX_PRICE_AGE_DAYS = 45
+
 
 def _matches_drug(drug: dict, expect_any: list[str]) -> bool:
+    """Loose search match (any expected word appears). Used for search-recall metrics only."""
     haystack = f"{drug.get('brand_name') or ''} {drug.get('generic_name') or ''}".lower()
     return any(term.lower() in haystack for term in expect_any)
+
+
+def _ingredient_parts(generic_name: str) -> list[str]:
+    return [p.strip() for p in re.split(r",|/| and | with ", generic_name.lower()) if p.strip()]
+
+
+def _is_drug(drug: dict, case: dict) -> bool:
+    """Strict identity: is this result the drug the case is about?
+
+    Accepts the named brand (e.g. "Advair Diskus" for "Advair"), or an unbranded generic with
+    exactly the required ingredients: every required ingredient present and no extra ones,
+    so Flonase (fluticasone only) is not Advair and Caduet (amlodipine + atorvastatin) is
+    not Lipitor. Cases without identity fields fall back to the loose match.
+    """
+    brands = [b.lower() for b in case.get("accept_brands") or []]
+    required = [i.lower() for i in case.get("require_ingredients") or []]
+    if not brands and not required:
+        return _matches_drug(drug, case.get("expect_match_any") or [])
+
+    brand = (drug.get("brand_name") or "").strip().lower()
+    generic = (drug.get("generic_name") or "").strip().lower()
+    if brand and any(brand == b or brand.startswith(f"{b} ") for b in brands):
+        return True
+    unbranded = not brand or brand == generic
+    if unbranded and required:
+        parts = _ingredient_parts(generic)
+        has_all = all(any(req in part for part in parts) for req in required)
+        no_extra = all(any(req in part for req in required) for part in parts)
+        return has_all and no_extra
+    return False
+
+
+def _price_age_days(as_of: str | None, run_date: str | None) -> int | None:
+    if not as_of:
+        return None
+    ref = dt.date.fromisoformat(run_date) if run_date else dt.date.today()
+    return (ref - dt.date.fromisoformat(as_of[:10])).days
 
 
 def _percentile(values: list[float], p: float) -> float | None:
@@ -47,6 +90,8 @@ def score_run(cases: list[dict], records: list[dict]) -> tuple[dict, list[dict]]
 
     pricing_checked = 0
     pricing_valid = 0
+    pricing_stale = 0
+    wrong_drug_unscored = 0
 
     search_latencies: list[float] = []
     check_latencies: list[float] = []
@@ -112,7 +157,12 @@ def score_run(cases: list[dict], records: list[dict]) -> tuple[dict, list[dict]]
         expected_gen = case.get("expect_generic_available")
         check_drug = rec.get("check_drug")
         if expected_gen is not None:
-            if check_drug is None:
+            # The status is measured on the top result, so it only means something if the top
+            # result IS this drug. Otherwise the case fails and is left out of the F1 counts.
+            if top_drugs and not _is_drug(top_drugs[0], case):
+                wrong_drug_unscored += 1
+                issues.append("wrong_drug_top1")
+            elif check_drug is None:
                 issues.append("missing_check_updates")
             else:
                 actual_gen = bool(check_drug.get("commercial_generic_available"))
@@ -138,6 +188,21 @@ def score_run(cases: list[dict], records: list[dict]) -> tuple[dict, list[dict]]
                         pricing_valid += 1
                     else:
                         issues.append(f"pricing_inversion(brand={b_price},generic={g_price},sav={sav_pct})")
+                # A price shown to people must be current: dated, and no older than MAX_PRICE_AGE_DAYS.
+                # The date is checked even with no price shown: a dated generic pharmacy price is
+                # evidence the generic is sold, so a stale one can't back "available" either.
+                as_of = pricing.get("generic_nadac_as_of")
+                if g_price is not None or (actual_gen and as_of):
+                    age = _price_age_days(as_of, rec.get("run_date"))
+                    if age is None:
+                        pricing_stale += 1
+                        issues.append("price_date_missing")
+                    elif age < 0:
+                        pricing_stale += 1
+                        issues.append(f"future_price({pricing.get('generic_nadac_as_of')},{age}d)")
+                    elif age > MAX_PRICE_AGE_DAYS:
+                        pricing_stale += 1
+                        issues.append(f"stale_price({pricing.get('generic_nadac_as_of')},{age}d)")
 
         if not issues:
             cat_bucket["passed"] += 1
@@ -188,7 +253,10 @@ def score_run(cases: list[dict], records: list[dict]) -> tuple[dict, list[dict]]
             "valid": pricing_valid,
             "checked": pricing_checked,
             "rate": round(pricing_valid / pricing_checked, 4) if pricing_checked > 0 else None,
+            "stale_or_undated": pricing_stale,
+            "max_age_days": MAX_PRICE_AGE_DAYS,
         },
+        "wrong_drug_unscored": wrong_drug_unscored,
         "latency_ms": {
             "search_p50": _percentile(search_latencies, 50),
             "search_p95": _percentile(search_latencies, 95),
@@ -225,6 +293,8 @@ def main() -> None:
     gs = summary["generic_status"]
     print(f"Generic status: P={gs['precision']*100:.1f}% R={gs['recall']*100:.1f}% F1={gs['f1']*100:.1f}% (TP={gs['tp']} FP={gs['fp']} FN={gs['fn']} TN={gs['tn']})")
     print(f"Negative rejection: {summary['negative_rejection']['passed']}/{summary['negative_rejection']['total']}")
+    print(f"Wrong drug ranked first (status not scored): {summary['wrong_drug_unscored']} | "
+          f"stale/undated generic prices: {summary['pricing_sanity']['stale_or_undated']}")
     print(f"Wrote {scored_path} and {review_path} ({len(review_rows)} row(s) to review)")
 
 

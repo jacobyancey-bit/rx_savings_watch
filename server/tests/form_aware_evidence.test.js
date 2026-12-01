@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm, buildNadacQueryTokens } = require('../src/ingestion/live_feeds');
+const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm, buildNadacQueryTokens, resolveCanonicalDosageForm } = require('../src/ingestion/live_feeds');
 const { evaluateGenericAvailability, calculateMatchedSavings } = require('../src/detector/rules');
 
 const ADDERALL_XR = {
@@ -420,4 +420,95 @@ test('form-aware brand rows: unmarked own-brand CMS NADAC rows (Cymbalta, Jornay
   assert.equal(matchesNadacIngredientProfile('DEPAKOTE ER 500 MG TABLET (Brand)', DEPAKOTE.generic_name, true, { drug: DEPAKOTE }), false);
   assert.equal(matchesNadacIngredientProfile('AMBIEN CR 12.5 MG TABLET (Brand)', AMBIEN.generic_name, true, { drug: AMBIEN }), false);
   assert.equal(matchesNadacIngredientProfile('FOCALIN 10 MG TABLET (Brand)', FOCALIN_XR.generic_name, true, { drug: FOCALIN_XR }), false);
+});
+
+test('RxNorm picker stability: "Depakote" -> DR tablet, "Depakote Sprinkle" -> DR capsule, and Humira is stable across paths and concept ordering', () => {
+  // Exact real RxNav concept order for Depakote (Sprinkle capsule 1099598 appears BEFORE the 3 DR tablets)
+  const depakoteRx = [
+    { rxcui: '1099565', name: '24 HR divalproex sodium 250 MG Extended Release Oral Tablet [Depakote]' },
+    { rxcui: '1099571', name: '24 HR divalproex sodium 500 MG Extended Release Oral Tablet [Depakote]' },
+    { rxcui: '1099598', name: 'divalproex sodium 125 MG Delayed Release Oral Capsule [Depakote]' },
+    { rxcui: '1099626', name: 'divalproex sodium 125 MG Delayed Release Oral Tablet [Depakote]' },
+    { rxcui: '1099679', name: 'divalproex sodium 250 MG Delayed Release Oral Tablet [Depakote]' },
+    { rxcui: '1099871', name: 'divalproex sodium 500 MG Delayed Release Oral Tablet [Depakote]' },
+  ];
+
+  const pickedDepakote = filterRxNormConcepts(depakoteRx, {
+    brandName: 'Depakote',
+    expectedIngredients: ['divalproex'],
+  });
+  assert.equal(extractRxNormDosageForm(pickedDepakote[0].name), 'delayed release oral tablet');
+
+  const pickedSprinkle = filterRxNormConcepts(depakoteRx, {
+    brandName: 'Depakote Sprinkle',
+    expectedIngredients: ['divalproex'],
+  });
+  assert.equal(extractRxNormDosageForm(pickedSprinkle[0].name), 'delayed release oral capsule');
+  assert.equal(pickedSprinkle[0].rxcui, '1099598');
+
+  // Humira: must resolve to the exact same form regardless of RxNav ordering OR OpenFDA "kit" seed
+  const humiraRxOrderA = [
+    { rxcui: '1655728', name: '0.8 ML adalimumab 50 MG/ML Auto-Injector [Humira]' },
+    { rxcui: '1726846', name: '0.4 ML adalimumab 100 MG/ML Prefilled Syringe [Humira]' },
+    { rxcui: '1872980', name: '0.4 ML adalimumab 100 MG/ML Auto-Injector [Humira]' },
+  ];
+  const humiraRxOrderB = [...humiraRxOrderA].reverse();
+
+  const hA = filterRxNormConcepts(humiraRxOrderA, { brandName: 'Humira', expectedIngredients: ['adalimumab'] });
+  const hB = filterRxNormConcepts(humiraRxOrderB, { brandName: 'Humira', expectedIngredients: ['adalimumab'] });
+  assert.equal(extractRxNormDosageForm(hA[0].name), 'auto-injector');
+  assert.equal(extractRxNormDosageForm(hB[0].name), 'auto-injector');
+  assert.equal(hA[0].rxcui, hB[0].rxcui);
+
+  // discoverAndIngestDrug passes OpenFDA "kit", ingestLiveDrug passes null -> both must produce "auto-injector"
+  assert.equal(resolveCanonicalDosageForm({ dosage_form: 'auto-injector' }, 'kit'), 'auto-injector');
+  assert.equal(resolveCanonicalDosageForm({ dosage_form: 'auto-injector' }, null), 'auto-injector');
+  assert.equal(resolveCanonicalDosageForm(null, 'kit'), 'kit');
+});
+
+test('RxNorm picker: "Cardizem CD" -> ER capsule even though RxNav brackets CD capsules and LA tablets as [Cardizem]', () => {
+  // Real RxNav order (2026-12-01): 5 ER capsules (CD), 6 ER tablets (LA), 3 IR tablets, all [Cardizem]
+  const cardizemRx = [
+    { rxcui: '830798', name: '24 HR diltiazem hydrochloride 360 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830803', name: '24 HR diltiazem hydrochloride 300 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830839', name: '24 HR diltiazem hydrochloride 240 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830847', name: '24 HR diltiazem hydrochloride 180 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830863', name: '24 HR diltiazem hydrochloride 120 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830876', name: '24 HR diltiazem hydrochloride 120 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830878', name: '24 HR diltiazem hydrochloride 180 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830880', name: '24 HR diltiazem hydrochloride 240 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830883', name: '24 HR diltiazem hydrochloride 300 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830898', name: '24 HR diltiazem hydrochloride 360 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830902', name: '24 HR diltiazem hydrochloride 420 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '831055', name: 'diltiazem hydrochloride 120 MG Oral Tablet [Cardizem]' },
+    { rxcui: '833219', name: 'diltiazem hydrochloride 30 MG Oral Tablet [Cardizem]' },
+    { rxcui: '834393', name: 'diltiazem hydrochloride 60 MG Oral Tablet [Cardizem]' },
+  ];
+  const opts = (brandName) => ({ brandName, expectedIngredients: ['diltiazem'] });
+
+  for (const order of [cardizemRx, [...cardizemRx].reverse()]) {
+    const cd = filterRxNormConcepts(order, opts('Cardizem CD'));
+    assert.equal(extractRxNormDosageForm(cd[0].name), 'extended release oral capsule');
+    assert.equal(cd[0].rxcui, '830798');
+
+    const la = filterRxNormConcepts(order, opts('Cardizem LA'));
+    assert.equal(extractRxNormDosageForm(la[0].name), 'extended release oral tablet');
+
+    const plain = filterRxNormConcepts(order, opts('Cardizem'));
+    assert.equal(extractRxNormDosageForm(plain[0].name), 'oral tablet');
+  }
+});
+
+test('RxNorm picker: "ProAir HFA" -> metered dose inhaler, not the 2 ProAir DPIs RxNav also brackets as [ProAir]', () => {
+  // Real RxNav order (2026-12-01)
+  const proairRx = [
+    { rxcui: '1649961', name: '200 ACTUAT albuterol 0.09 MG/ACTUAT Dry Powder Inhaler [ProAir]' },
+    { rxcui: '2166797', name: 'Sensor 200 ACTUAT albuterol 0.09 MG/ACTUAT Dry Powder Inhaler [ProAir]' },
+    { rxcui: '745752', name: 'NDA021457 200 ACTUAT albuterol 0.09 MG/ACTUAT Metered Dose Inhaler [ProAir]' },
+  ];
+  for (const order of [proairRx, [...proairRx].reverse()]) {
+    const picked = filterRxNormConcepts(order, { brandName: 'ProAir HFA', expectedIngredients: ['albuterol'] });
+    assert.equal(picked[0].rxcui, '745752');
+    assert.equal(extractRxNormDosageForm(picked[0].name), 'metered dose inhaler');
+  }
 });

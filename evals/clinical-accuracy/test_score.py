@@ -218,6 +218,37 @@ class StrictnessTests(unittest.TestCase):
         self.assertEqual(summary["pricing_sanity"]["stale_or_undated"], 1)
         self.assertIn("future_price(2026-12-02", review[0]["issue"])
 
+    def test_dosage_form_drift_between_runs_fails(self) -> None:
+        case = _status_case(
+            id="G19",
+            query="Depakote",
+            expect_match_any=["depakote", "divalproex"],
+            accept_brands=["depakote"],
+            require_ingredients=["divalproex"],
+        )
+        base_drug = {"rxcui": "1099626", "brand_name": "Depakote", "generic_name": "divalproex sodium", "dosage_form": "delayed release oral tablet"}
+        drifted_drug = {"rxcui": "1099598", "brand_name": "Depakote", "generic_name": "divalproex sodium", "dosage_form": "delayed release oral capsule"}
+        baseline = [_status_record(base_drug, case_id="G19")]
+        drifted = [_status_record(drifted_drug, case_id="G19")]
+
+        # Unexplained drift between runs must fail
+        summary, review = score_run([case], drifted, baseline_records=baseline)
+        self.assertEqual(summary["total_passed"], 0)
+        self.assertEqual(summary["dosage_form_drift"], 1)
+        self.assertIn("dosage_form_drift(delayed release oral tablet->delayed release oral capsule)", review[0]["issue"])
+
+        # Identical dosage_form across runs passes
+        summary_same, review_same = score_run([case], baseline, baseline_records=baseline)
+        self.assertEqual(summary_same["total_passed"], 1)
+        self.assertEqual(summary_same["dosage_form_drift"], 0)
+        self.assertEqual(review_same, [])
+
+        # Explicitly allowed form change (explained by a code change) passes
+        summary_ok, review_ok = score_run([case], drifted, baseline_records=baseline, allowed_form_changes={"G19"})
+        self.assertEqual(summary_ok["total_passed"], 1)
+        self.assertEqual(summary_ok["dosage_form_drift"], 0)
+        self.assertEqual(review_ok, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -193,14 +193,19 @@ function extractRxNormDosageForm(fullName) {
     return 'orally disintegrating tablet';
   }
   const m = String(fullName).match(
-    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Oral Tablet|Oral Capsule)\b/i
+    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Dry Powder Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Oral Tablet|Oral Capsule)\b/i
   );
   return m ? m[1].toLowerCase() : null;
 }
 
+function resolveCanonicalDosageForm(rxConcept, fallbackDosageForm = null) {
+  return rxConcept?.dosage_form || fallbackDosageForm || null;
+}
+
 /**
  * Filter an RxNorm conceptProperties list by exact brand (when provided), release class
- * (ER vs DR vs ODT vs IR — never interchangeable), and exact ingredient multiplicity.
+ * (ER vs DR vs ODT vs IR — never interchangeable), sprinkle vs standard form, and exact
+ * ingredient multiplicity, with deterministic ordering so repeated runs never flip forms.
  */
 function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients = [] } = {}) {
   if (!Array.isArray(concepts) || concepts.length === 0) return [];
@@ -208,23 +213,73 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   const expectedIsMixedAmp = isMixedAmphetamineSet(expected);
   const expectedIsCombo = expected.length > 1 && !expectedIsMixedAmp;
   const brandLower = brandName ? brandName.trim().toLowerCase() : null;
+  const brandBaseLower = brandLower
+    ? brandLower.replace(/\b(sprinkle|solutab|odt|disintegrating|er|xr|cr|xl|la|sr|cd)\b/gi, '').replace(/\s+/g, ' ').trim()
+    : null;
   const requestedOdt = Boolean(brandName && BRAND_ODT_REQUEST_REGEX.test(brandName));
+  const requestedSprinkle = Boolean(brandName && /\bsprinkle\b/i.test(brandName));
+  // "CD" brands are always capsules (Cardizem CD vs the Cardizem LA tablet, Metadate CD). RxNorm
+  // brackets both Cardizem CD and LA as [Cardizem], so without this the ER tie broke to the LA tablet.
+  // "LA" is NOT mapped: Cardizem LA is a tablet but Ritalin LA is a capsule.
+  const requestedCapsule = requestedSprinkle || Boolean(brandName && /\bcd\b/i.test(brandName));
+  // "HFA" = hydrofluoroalkane-propelled metered dose inhaler. RxNav brackets ProAir HFA (MDI) and
+  // ProAir RespiClick/Digihaler (2 DPIs) all as [ProAir], so the majority sort picked a DPI.
+  const requestedMdi = Boolean(brandName && /\bhfa\b/i.test(brandName));
   const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
   const requestedDr = Boolean(!requestedEr && brandName && BRAND_DR_REQUEST_REGEX.test(brandName));
+
+  const stabilizeOrder = (list) => {
+    if (list.length <= 1) return list;
+    let working = list;
+    if (requestedCapsule) {
+      const caps = working.filter(p => /\bcapsule\b/i.test(p.name || ''));
+      if (caps.length > 0) working = caps;
+    }
+    if (requestedMdi) {
+      const mdis = working.filter(p => /\bmetered dose inhaler\b/i.test(p.name || ''));
+      if (mdis.length > 0) working = mdis;
+    }
+    // When both oral tablets and oral capsules are present (e.g. Depakote's 3 DR Tablets vs
+    // 1 Sprinkle DR Capsule), prefer the majority oral solid form; for unbranded generics,
+    // never let injectable/auto-injector variants outrank oral tablets on frequency alone.
+    const formCounts = new Map();
+    for (const p of working) {
+      const f = extractRxNormDosageForm(p.name);
+      if (f) formCounts.set(f, (formCounts.get(f) || 0) + 1);
+    }
+    const isOralSolid = (f) => Boolean(f && /\b(tablet|capsule)\b/i.test(f));
+    const hasOralSolid = [...formCounts.keys()].some(isOralSolid);
+    return [...working].sort((a, b) => {
+      const fa = extractRxNormDosageForm(a.name);
+      const fb = extractRxNormDosageForm(b.name);
+      const hasA = fa ? 1 : 0;
+      const hasB = fb ? 1 : 0;
+      if (hasB !== hasA) return hasB - hasA;
+      // For unbranded generic lookups (e.g. methotrexate), prefer oral solids over injectables
+      if (!brandLower && hasOralSolid) {
+        const oralA = isOralSolid(fa) ? 1 : 0;
+        const oralB = isOralSolid(fb) ? 1 : 0;
+        if (oralB !== oralA) return oralB - oralA;
+      }
+      const countDiff = (formCounts.get(fb) || 0) - (formCounts.get(fa) || 0);
+      if (countDiff !== 0) return countDiff;
+      return Number(a.rxcui || 0) - Number(b.rxcui || 0);
+    });
+  };
 
   const preferRelease = (list) => {
     if (list.length <= 1) return list;
     if (requestedOdt) {
       const odtOnly = list.filter(p => RXNORM_ODT_CONCEPT_REGEX.test(p.name || ''));
-      return odtOnly.length > 0 ? odtOnly : list;
+      return stabilizeOrder(odtOnly.length > 0 ? odtOnly : list);
     }
     if (requestedEr) {
       const erOnly = list.filter(p => RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
-      return erOnly.length > 0 ? erOnly : list;
+      return stabilizeOrder(erOnly.length > 0 ? erOnly : list);
     }
     if (requestedDr) {
       const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
-      return drOnly.length > 0 ? drOnly : list;
+      return stabilizeOrder(drOnly.length > 0 ? drOnly : list);
     }
     // Plain request (no ER/DR/ODT suffix): prefer standard IR first (excluding ODT),
     // then standard DR (e.g. Prevacid -> Delayed Release Oral Capsule, Depakote -> Delayed Release Oral Tablet),
@@ -234,10 +289,10 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
       !RXNORM_DR_CONCEPT_REGEX.test(p.name || '') &&
       !RXNORM_ODT_CONCEPT_REGEX.test(p.name || '')
     );
-    if (irOnly.length > 0) return irOnly;
+    if (irOnly.length > 0) return stabilizeOrder(irOnly);
     const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
-    if (drOnly.length > 0) return drOnly;
-    return list;
+    if (drOnly.length > 0) return stabilizeOrder(drOnly);
+    return stabilizeOrder(list);
   };
 
   const matchesMultiplicity = (prop) => {
@@ -251,7 +306,8 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
     });
   };
 
-  // 1. If a brandName was requested, prefer exact [Brand] match + matching ingredient multiplicity
+  // 1. If a brandName was requested, prefer exact [Brand] match first; only fall back to
+  //    base brand (for Sprinkle/SoluTab/ER suffixes not in RxNorm's bracketed brand) when exact has 0 hits.
   if (brandLower) {
     const exactBrandAndIng = concepts.filter(
       p => extractRxNormBrand(p.name) === brandLower && matchesMultiplicity(p)
@@ -260,6 +316,16 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
 
     const exactBrand = concepts.filter(p => extractRxNormBrand(p.name) === brandLower);
     if (exactBrand.length > 0) return preferRelease(exactBrand);
+
+    if (brandBaseLower && brandBaseLower !== brandLower) {
+      const baseBrandAndIng = concepts.filter(
+        p => extractRxNormBrand(p.name) === brandBaseLower && matchesMultiplicity(p)
+      );
+      if (baseBrandAndIng.length > 0) return preferRelease(baseBrandAndIng);
+
+      const baseBrand = concepts.filter(p => extractRxNormBrand(p.name) === brandBaseLower);
+      if (baseBrand.length > 0) return preferRelease(baseBrand);
+    }
   }
 
   // 2. Otherwise enforce exact ingredient multiplicity & stems
@@ -945,7 +1011,7 @@ async function ingestLiveDrug(db, seed) {
     brandName || null,
     genericName,
     genericName,
-    seed.dosage_form || rxConcept?.dosage_form || null,
+    resolveCanonicalDosageForm(rxConcept, seed.dosage_form),
     seed.strength || rxConcept?.strength || null,
     dosageOptionsJson,
     referenceBrandsJson,
@@ -971,7 +1037,7 @@ async function ingestLiveDrug(db, seed) {
     return false;
   });
 
-  const resolvedDosageForm = seed.dosage_form || rxConcept?.dosage_form || existing?.dosage_form || null;
+  const resolvedDosageForm = resolveCanonicalDosageForm(rxConcept, seed.dosage_form) || existing?.dosage_form || null;
   const nadacDrugCtx = {
     brand_name: brandName || null,
     generic_name: genericName,
@@ -2062,6 +2128,7 @@ module.exports = {
   extractRxNormBrand,
   filterRxNormConcepts,
   extractRxNormDosageForm,
+  resolveCanonicalDosageForm,
   matchesNadacIngredientProfile,
   buildNadacQueryTokens,
   ndcRecordMatchesExpected,

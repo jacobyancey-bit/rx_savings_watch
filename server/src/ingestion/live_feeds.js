@@ -1588,6 +1588,57 @@ function extractCleanStrengths(ndcResults, rxConcepts = []) {
 }
 
 /**
+ * Check whether an OpenFDA NDC record matches expectedIngredients.
+ * - Handles kit/auto-injector BLA rows whose active_ingredients array is omitted
+ *   by falling back to parseExpectedIngredients(record.generic_name) (e.g. Humira).
+ * - Accepts an exact Rx NDA/BLA brand match (e.g. Depakote = Divalproex Sodium)
+ *   even when RxNorm's IN relation collapses a prodrug/coordination compound to its
+ *   base ion (valproate), while still rejecting non-exact combo brands (Micardis HCT).
+ */
+function ndcRecordMatchesExpected(record, expectedIngredients, cleanLower = null) {
+  if (!record) return false;
+  const expected = Array.isArray(expectedIngredients)
+    ? expectedIngredients
+    : parseExpectedIngredients(expectedIngredients);
+  if (expected.length === 0) return true;
+
+  const candIngs = Array.isArray(record.active_ingredients) && record.active_ingredients.length > 0
+    ? record.active_ingredients
+    : parseExpectedIngredients(record.generic_name);
+
+  if (matchesExpectedIngredients(candIngs, expected)) return true;
+
+  const isRx = (record.product_type || '').toUpperCase().includes('PRESCRIPTION');
+  const isNdaOrBla = record.marketing_category === 'NDA' || record.marketing_category === 'BLA';
+  const isExactBrand = Boolean(cleanLower && (record.brand_name || '').trim().toLowerCase() === cleanLower);
+  if (isRx && isNdaOrBla && isExactBrand && candIngs.length > 0) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolve canonical drugs.generic_name from the selected primary OpenFDA NDC record.
+ * Strips FDA 4-letter biosimilar suffixes (e.g. "adalimumab-bwwd") when resolving a
+ * reference biologic brand (e.g. "Humira") that fell back to a biosimilar listing,
+ * while preserving the suffix when the user explicitly queried a biosimilar brand ("Hadlima").
+ */
+function resolveCanonicalGenericName(primary, { drugType = 'small_molecule', expectedIngredients = [], cleanQuery = '', legacyBrandAlias = null } = {}) {
+  let canonicalGeneric = (primary?.generic_name || '').trim().toLowerCase();
+  if (!canonicalGeneric) return '';
+  if (drugType === 'biologic' && /-[a-z]{4}$/.test(canonicalGeneric)) {
+    const cleanLower = String(cleanQuery || '').trim().toLowerCase();
+    const isExactBiosimilarBrand = !legacyBrandAlias &&
+      Boolean(cleanLower && (primary?.brand_name || '').trim().toLowerCase() === cleanLower);
+    const expUnsuffixed = expectedIngredients.length === 1 && !/-[a-z]{4}$/i.test(expectedIngredients[0]);
+    if (!isExactBiosimilarBrand && (legacyBrandAlias || expUnsuffixed)) {
+      canonicalGeneric = canonicalGeneric.replace(/-[a-z]{4}$/, '');
+    }
+  }
+  return canonicalGeneric;
+}
+
+/**
  * Live On-Demand Discovery & Canonical Cross-Reference:
  * Resolves a user search term strictly to an official FDA/RxNorm canonical drug
  * (user text is NEVER stored as the medication name), deduplicates by canonical name/RXCUI,
@@ -1626,7 +1677,7 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
     const list = payload?.results || [];
     if (list.length === 0) return false;
     if (expectedIngredients.length === 0) return true;
-    return list.some(r => matchesExpectedIngredients(r.active_ingredients, expectedIngredients));
+    return list.some(r => ndcRecordMatchesExpected(r, expectedIngredients, cleanLower));
   };
 
   // Fallback: unquoted token search if exact phrase missed
@@ -1720,7 +1771,7 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
   // primary selection AND BEFORE strength extraction!
   const ingredientMatchedResults =
     expectedIngredients.length > 0
-      ? rawResults.filter(r => matchesExpectedIngredients(r.active_ingredients, expectedIngredients))
+      ? rawResults.filter(r => ndcRecordMatchesExpected(r, expectedIngredients, cleanLower))
       : rawResults;
   const results = ingredientMatchedResults.length > 0 ? ingredientMatchedResults : rawResults;
 
@@ -1738,25 +1789,42 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
   // Pick the best canonical match from the ingredient-verified candidate set:
   // 1. Prefer exact brand match + Prescription NDA/BLA (avoiding OTC variants like "Prilosec Otc")
   // 2. If user searched an exact generic name (e.g. "Omeprazole", "Tamsulosin"), prefer exact generic match
-  // 3. For legacy brands (where brand NDA is discontinued), prefer Rx NDA/BLA or Rx ANDA within the exact ingredient set
+  // 3. Prefer unsuffixed reference biologic BLA over biosimilar 4-letter suffix BLA
+  // 4. For legacy brands (where brand NDA is discontinued), prefer Rx NDA/BLA or Rx ANDA within the exact ingredient set
   const primary =
     results.find(r => isRx(r) && isNdaOrBla(r) && isExactBrand(r)) ||
     results.find(r => isRx(r) && isExactGeneric(r) && isNdaOrBla(r)) ||
     results.find(r => isRx(r) && isExactGeneric(r)) ||
+    results.find(r => isRx(r) && isNdaOrBla(r) && !/-[a-z]{4}$/i.test(r.generic_name || '')) ||
     results.find(r => isRx(r) && isNdaOrBla(r)) ||
     results.find(r => isRx(r) && isExactBrand(r)) ||
     results.find(r => isRx(r)) ||
     results.find(r => isNdaOrBla(r)) ||
     results[0];
 
-  const canonicalGeneric = (primary.generic_name || '').trim().toLowerCase();
+  const drugType = (primary.marketing_category || '').includes('BLA') ? 'biologic' : 'small_molecule';
+  const canonicalGeneric = resolveCanonicalGenericName(primary, {
+    drugType,
+    expectedIngredients,
+    cleanQuery: clean,
+    legacyBrandAlias,
+  });
   if (!canonicalGeneric) return null;
+
+  // If an exact Rx NDA/BLA brand match used a distinct FDA generic name from RxNorm's IN
+  // (e.g. Depakote NDA = "divalproex sodium" vs RxNorm IN = "valproate"), trust the FDA NDA's
+  // generic_name for downstream ANDA/NDC/NADAC ingredient matching!
+  if (isRx(primary) && isNdaOrBla(primary) && isExactBrand(primary)) {
+    const primaryIngs = parseExpectedIngredients(canonicalGeneric);
+    if (primaryIngs.length > 0 && !matchesExpectedIngredients(primaryIngs, expectedIngredients)) {
+      expectedIngredients = primaryIngs;
+    }
+  }
 
   // For pure generic ANDA searches (where brand_name === generic_name), keep brand_name null
   const rawBrand = primary.brand_name ? primary.brand_name.trim() : null;
   const isUnbrandedGeneric = !legacyBrandAlias && rawBrand && rawBrand.toLowerCase() === canonicalGeneric;
   const canonicalBrand = legacyBrandAlias || (isUnbrandedGeneric ? null : (rawBrand ? toTitleCase(rawBrand) : null));
-  const drugType = (primary.marketing_category || '').includes('BLA') ? 'biologic' : 'small_molecule';
   const dosageForm = primary.dosage_form ? primary.dosage_form.toLowerCase() : null;
 
   // For unbranded generic searches, extract known FDA/RxNorm reference brand names
@@ -1937,6 +2005,8 @@ module.exports = {
   extractRxNormDosageForm,
   matchesNadacIngredientProfile,
   buildNadacQueryTokens,
+  ndcRecordMatchesExpected,
+  resolveCanonicalGenericName,
   canonicalizeStrength,
   dedupeStrengths,
 };

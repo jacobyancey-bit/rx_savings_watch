@@ -498,3 +498,17 @@ test('RxNorm picker: "Cardizem CD" -> ER capsule even though RxNav brackets CD c
     assert.equal(extractRxNormDosageForm(plain[0].name), 'oral tablet');
   }
 });
+
+test('RxNorm picker: "ProAir HFA" -> metered dose inhaler, not the 2 ProAir DPIs RxNav also brackets as [ProAir]', () => {
+  // Real RxNav order (2026-12-01)
+  const proairRx = [
+    { rxcui: '1649961', name: '200 ACTUAT albuterol 0.09 MG/ACTUAT Dry Powder Inhaler [ProAir]' },
+    { rxcui: '2166797', name: 'Sensor 200 ACTUAT albuterol 0.09 MG/ACTUAT Dry Powder Inhaler [ProAir]' },
+    { rxcui: '745752', name: 'NDA021457 200 ACTUAT albuterol 0.09 MG/ACTUAT Metered Dose Inhaler [ProAir]' },
+  ];
+  for (const order of [proairRx, [...proairRx].reverse()]) {
+    const picked = filterRxNormConcepts(order, { brandName: 'ProAir HFA', expectedIngredients: ['albuterol'] });
+    assert.equal(picked[0].rxcui, '745752');
+    assert.equal(extractRxNormDosageForm(picked[0].name), 'metered dose inhaler');
+  }
+});

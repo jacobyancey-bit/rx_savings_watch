@@ -222,6 +222,9 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   // brackets both Cardizem CD and LA as [Cardizem], so without this the ER tie broke to the LA tablet.
   // "LA" is NOT mapped: Cardizem LA is a tablet but Ritalin LA is a capsule.
   const requestedCapsule = requestedSprinkle || Boolean(brandName && /\bcd\b/i.test(brandName));
+  // "HFA" = hydrofluoroalkane-propelled metered dose inhaler. RxNav brackets ProAir HFA (MDI) and
+  // ProAir RespiClick/Digihaler (2 DPIs) all as [ProAir], so the majority sort picked a DPI.
+  const requestedMdi = Boolean(brandName && /\bhfa\b/i.test(brandName));
   const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
   const requestedDr = Boolean(!requestedEr && brandName && BRAND_DR_REQUEST_REGEX.test(brandName));
 
@@ -231,6 +234,10 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
     if (requestedCapsule) {
       const caps = working.filter(p => /\bcapsule\b/i.test(p.name || ''));
       if (caps.length > 0) working = caps;
+    }
+    if (requestedMdi) {
+      const mdis = working.filter(p => /\bmetered dose inhaler\b/i.test(p.name || ''));
+      if (mdis.length > 0) working = mdis;
     }
     // When both oral tablets and oral capsules are present (e.g. Depakote's 3 DR Tablets vs
     // 1 Sprinkle DR Capsule), prefer the majority oral solid form; for unbranded generics,

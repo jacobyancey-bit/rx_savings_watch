@@ -1276,14 +1276,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
+                    // Two lines, not an ellipsis: at ~180px per tile "GENERICS AVAILABLE" was cut to "GENERICS AVAILA…"
                     child: Text(
                       label,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
+                        height: 1.2,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.5,
+                        letterSpacing: 0.3,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -1304,10 +1306,11 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 3),
               Text(
                 sublabel,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
+                  height: 1.25,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -1422,8 +1425,8 @@ class _HomeScreenState extends State<HomeScreen> {
           // 4-card KPI strip, hidden until there is at least one item ("0 Rx", "Not Set" is noise)
           if (!_isEmpty(cabinet)) ...[
             const SizedBox(height: 18),
-            Row(
-              children: [
+            LayoutBuilder(builder: (context, constraints) {
+              final cards = [
                 buildKpiCard(
                   label: 'WATCHED MEDS',
                   value: '$totalRx Rx',
@@ -1433,7 +1436,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: Icons.medication_outlined,
                   accent: theme.colorScheme.primary,
                 ),
-                const SizedBox(width: 12),
                 buildKpiCard(
                   label: 'GENERICS AVAILABLE',
                   value: totalRx == 0 ? '0' : '$genericCount of $totalRx',
@@ -1443,7 +1445,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: Icons.check_circle_outline,
                   accent: Colors.green.shade700,
                 ),
-                const SizedBox(width: 12),
                 buildKpiCard(
                   label: 'REFILLS DUE',
                   value: refillValue,
@@ -1452,7 +1453,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   accent: refillAccent,
                   highlight: refillsDue > 0,
                 ),
-                const SizedBox(width: 12),
                 buildKpiCard(
                   label: fourthLabel,
                   value: fourthValue,
@@ -1461,8 +1461,31 @@ class _HomeScreenState extends State<HomeScreen> {
                   accent: fourthAccent,
                   highlight: cabinet.shortageCount > 0,
                 ),
-              ],
-            ),
+              ];
+              // Equal-height tiles in each row (IntrinsicHeight + stretch) even when one label wraps;
+              // below 640px the 4 tiles become a 2x2 grid instead of being squeezed.
+              Widget kpiRow(List<Widget> rowCards) => IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < rowCards.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 12),
+                          rowCards[i],
+                        ],
+                      ],
+                    ),
+                  );
+              if (constraints.maxWidth < 640) {
+                return Column(
+                  children: [
+                    kpiRow(cards.sublist(0, 2)),
+                    const SizedBox(height: 12),
+                    kpiRow(cards.sublist(2)),
+                  ],
+                );
+              }
+              return kpiRow(cards);
+            }),
           ],
         ],
       ),

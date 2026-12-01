@@ -218,13 +218,17 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
     : null;
   const requestedOdt = Boolean(brandName && BRAND_ODT_REQUEST_REGEX.test(brandName));
   const requestedSprinkle = Boolean(brandName && /\bsprinkle\b/i.test(brandName));
+  // "CD" brands are always capsules (Cardizem CD vs the Cardizem LA tablet, Metadate CD). RxNorm
+  // brackets both Cardizem CD and LA as [Cardizem], so without this the ER tie broke to the LA tablet.
+  // "LA" is NOT mapped: Cardizem LA is a tablet but Ritalin LA is a capsule.
+  const requestedCapsule = requestedSprinkle || Boolean(brandName && /\bcd\b/i.test(brandName));
   const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
   const requestedDr = Boolean(!requestedEr && brandName && BRAND_DR_REQUEST_REGEX.test(brandName));
 
   const stabilizeOrder = (list) => {
     if (list.length <= 1) return list;
     let working = list;
-    if (requestedSprinkle) {
+    if (requestedCapsule) {
       const caps = working.filter(p => /\bcapsule\b/i.test(p.name || ''));
       if (caps.length > 0) working = caps;
     }

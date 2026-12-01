@@ -465,3 +465,36 @@ test('RxNorm picker stability: "Depakote" -> DR tablet, "Depakote Sprinkle" -> D
   assert.equal(resolveCanonicalDosageForm({ dosage_form: 'auto-injector' }, null), 'auto-injector');
   assert.equal(resolveCanonicalDosageForm(null, 'kit'), 'kit');
 });
+
+test('RxNorm picker: "Cardizem CD" -> ER capsule even though RxNav brackets CD capsules and LA tablets as [Cardizem]', () => {
+  // Real RxNav order (2026-12-01): 5 ER capsules (CD), 6 ER tablets (LA), 3 IR tablets, all [Cardizem]
+  const cardizemRx = [
+    { rxcui: '830798', name: '24 HR diltiazem hydrochloride 360 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830803', name: '24 HR diltiazem hydrochloride 300 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830839', name: '24 HR diltiazem hydrochloride 240 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830847', name: '24 HR diltiazem hydrochloride 180 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830863', name: '24 HR diltiazem hydrochloride 120 MG Extended Release Oral Capsule [Cardizem]' },
+    { rxcui: '830876', name: '24 HR diltiazem hydrochloride 120 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830878', name: '24 HR diltiazem hydrochloride 180 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830880', name: '24 HR diltiazem hydrochloride 240 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830883', name: '24 HR diltiazem hydrochloride 300 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830898', name: '24 HR diltiazem hydrochloride 360 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '830902', name: '24 HR diltiazem hydrochloride 420 MG Extended Release Oral Tablet [Cardizem]' },
+    { rxcui: '831055', name: 'diltiazem hydrochloride 120 MG Oral Tablet [Cardizem]' },
+    { rxcui: '833219', name: 'diltiazem hydrochloride 30 MG Oral Tablet [Cardizem]' },
+    { rxcui: '834393', name: 'diltiazem hydrochloride 60 MG Oral Tablet [Cardizem]' },
+  ];
+  const opts = (brandName) => ({ brandName, expectedIngredients: ['diltiazem'] });
+
+  for (const order of [cardizemRx, [...cardizemRx].reverse()]) {
+    const cd = filterRxNormConcepts(order, opts('Cardizem CD'));
+    assert.equal(extractRxNormDosageForm(cd[0].name), 'extended release oral capsule');
+    assert.equal(cd[0].rxcui, '830798');
+
+    const la = filterRxNormConcepts(order, opts('Cardizem LA'));
+    assert.equal(extractRxNormDosageForm(la[0].name), 'extended release oral tablet');
+
+    const plain = filterRxNormConcepts(order, opts('Cardizem'));
+    assert.equal(extractRxNormDosageForm(plain[0].name), 'oral tablet');
+  }
+});

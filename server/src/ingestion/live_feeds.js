@@ -507,36 +507,105 @@ async function getLatestNadacDatasetId() {
   return cachedNadacDatasetId;
 }
 
+// Policy toggle: whether a CMS NADAC row with a different/absent salt of the same active
+// moiety (e.g. plain "OMEPRAZOLE DR 20 MG CAPSULE" for "omeprazole magnesium" / Prilosec)
+// should match. Flip to false to require matching magnesium/salt when expected specifies one.
+const ALLOW_DIFFERENT_SALT_FOR_NADAC = true;
+
+// CMS NADAC abbreviated salt & dosage/release/device modifiers that appear before the numeric strength.
+const NADAC_ABBREV_MODIFIER_REGEX = /\b(dr|er|xr|sr|cr|la|xl|cd|ec|ir|hfa|odt|otc|iv|im|sc|sq|sl|inj|tab|tabs|tablet|cap|caps|capsule|sol|soln|susp|syr|oint|crm|gel|lot|pat|pen|spr|inh|powd|pkt|chw|loz|supp|drops|brand|oral|topical|ophth|otic|nasal|mcr|macrocrystalline|flexpen|penfill|kwikpen|solostar|flextouch|max|solo|u300|u200|u100|jr|mag|succ|succnt|hbr|tart|besyl|pot|sod|calc|sulf|sul|phos|fum|mal|acet|citr|brom|chlor|oxal|mesyl|hyc|hyclate|hydrobromide|oxalate|hemifumarate|succinate|fumarate|maleate|besylate|tartrate|mesylate|calcium|magnesium|sodium|potassium|hydrochloride|dihydrochloride|hcl|sulfate|phosphate|acetate|citrate)\b/gi;
+
+// Leading OTC store-brand / pediatric prefixes that CMS NADAC prepends before the drug name.
+const NADAC_LEADING_PREFIX_REGEX = /^(?:gnp|gs|ft|qc|hm|sm|ra|eq|sb|cvs|walgreens|children|childrens|child|infant|infants|adult|adults)\s+/i;
+
+// Non-ingredient dosage/crystal-form phrases that can appear in drugs.generic_name
+// (e.g. "clonidine transdermal system", "nitrofurantoin monohydrate/macrocrystalline").
+const EXPECTED_FORM_PHRASE_REGEX = /\b(?:monohydrate\s*\/\s*macrocrystalline|macrocrystalline|transdermal(?:\s+system)?)\b/gi;
+
+function normalizeNadacPart(part) {
+  if (!part) return '';
+  let s = String(part)
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  while (NADAC_LEADING_PREFIX_REGEX.test(s)) {
+    s = s.replace(NADAC_LEADING_PREFIX_REGEX, '').trim();
+  }
+  s = s
+    .replace(/\bhctz\b/g, 'hydrochlorothiazide')
+    .replace(NADAC_ABBREV_MODIFIER_REGEX, ' ')
+    .replace(SALT_SUFFIX_REGEX, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s;
+}
+
+function parseExpectedForNadac(expectedIngredients) {
+  if (!expectedIngredients) return [];
+  if (Array.isArray(expectedIngredients)) {
+    return parseExpectedIngredients(
+      expectedIngredients.map(x => String(x || '').replace(EXPECTED_FORM_PHRASE_REGEX, ' '))
+    );
+  }
+  const cleaned = String(expectedIngredients).replace(EXPECTED_FORM_PHRASE_REGEX, ' ');
+  return parseExpectedIngredients(cleaned);
+}
+
 /**
- * Check whether a CMS NADAC ndc_description matches the expected single vs multi-ingredient profile.
+ * Check whether a CMS NADAC ndc_description matches the expected active ingredient(s) by
+ * whole-ingredient name equality after salt/form removal (never substring matching).
  * CMS NADAC formats combination drugs with a hyphen between ingredient names before the strength,
  * e.g. "DUTASTERIDE-TAMSULOSIN 0.5-0.4", "LISINOPRIL-HCTZ 20-12.5 MG", "SITAGLIPTIN-METFORMIN 50-500".
  */
-function matchesNadacIngredientProfile(ndcDescription, expectedIngredients, isBrandQuery = false) {
+function matchesNadacIngredientProfile(
+  ndcDescription,
+  expectedIngredients,
+  isBrandQuery = false,
+  options = {}
+) {
   if (isBrandQuery) return true;
-  const expected = parseExpectedIngredients(expectedIngredients);
-  if (expected.length === 0 || isMixedAmphetamineSet(expected)) return true;
+  const allowDifferentSalt = options.allowDifferentSalt !== undefined
+    ? Boolean(options.allowDifferentSalt)
+    : ALLOW_DIFFERENT_SALT_FOR_NADAC;
+
+  const expected = parseExpectedForNadac(expectedIngredients);
+  if (expected.length === 0) return true;
 
   const desc = String(ndcDescription || '').toUpperCase().trim();
   if (!desc) return false;
 
   // Portion of the description before the first numeric strength token
   const namePart = desc.split(/\s+\d/)[0] || desc;
+
+  if (isMixedAmphetamineSet(expected)) {
+    const parts = namePart.split(/[-\/]/).map(normalizeNadacPart).filter(Boolean);
+    return isMixedAmphetamineSet(parts);
+  }
+
   const looksLikeCombo = /[A-Z]{3,}-[A-Z]{3,}/.test(namePart) || namePart.includes('/');
 
   if (expected.length === 1) {
-    // Reject combination NADAC rows (e.g. DUTASTERIDE-TAMSULOSIN) for single-ingredient drugs!
+    // Reject combination NADAC rows (e.g. DUTASTERIDE-TAMSULOSIN) for single-ingredient drugs
     if (looksLikeCombo) return false;
+    const candBase = normalizeNadacPart(namePart);
+    if (!candBase || candBase !== expected[0]) return false;
+
+    if (!allowDifferentSalt && typeof expectedIngredients === 'string') {
+      const expLower = expectedIngredients.toLowerCase();
+      if (/\bmagnesium\b/.test(expLower) && !/\b(mag|magnesium)\b/i.test(namePart)) {
+        return false;
+      }
+    }
     return true;
   }
 
-  // For multi-ingredient drugs, require at least 2 ingredient stems (or combo separator) to match
-  const matchedStems = expected.filter(ing => {
-    const stem = ing.split(/[\s\-]+/)[0].toUpperCase();
-    if (stem === 'HYDROCHLOROTHIAZIDE' && /\bHCTZ\b/.test(desc)) return true;
-    return stem.length >= 4 && desc.includes(stem.slice(0, Math.min(stem.length, 6)));
-  });
-  return matchedStems.length >= Math.min(expected.length, 2);
+  // Multi-ingredient drugs: split on combo delimiter and require exact 1-to-1 whole-name match
+  if (!looksLikeCombo) return false;
+  const candParts = [...new Set(namePart.split(/[-\/]/).map(normalizeNadacPart).filter(Boolean))].sort();
+  if (candParts.length !== expected.length) return false;
+  return expected.every((exp, i) => candParts[i] === exp);
 }
 
 async function fetchCmsNadacPrices(searchKeyword, expectedIngredients = null, isBrandQuery = false) {

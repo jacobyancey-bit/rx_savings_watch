@@ -91,7 +91,7 @@ const INHALED_INSULIN_REGEX = /\b(AFREZZA|INHALATION|INHALED|INHALER)\b/i;
  *  - Insulin concentration (U100 vs U200 vs U300) must agree when specified on both sides.
  *  - Release type (ER vs IR) must agree when the drug is explicitly extended-release or IR-only.
  */
-function matchesDrugFormAndConcentration(description, drug) {
+function matchesDrugFormAndConcentration(description, drug, options = {}) {
   if (!drug || !description) return true;
   const desc = String(description).trim();
   if (!desc) return true;
@@ -138,8 +138,24 @@ function matchesDrugFormAndConcentration(description, drug) {
   const candIsEr = ER_MARKER_REGEX.test(desc);
   const candIsDr = !candIsEr && DR_MARKER_REGEX.test(desc);
 
-  if (drugIsEr && !candIsEr) return false;
-  if (drugIsDr && !candIsDr) return false;
+  // Unmarked own-brand CMS NADAC rows (e.g. "CYMBALTA 20 MG CAPSULE (Brand)",
+  // "JORNAY PM 40 MG CAPSULE (Brand)", "KAPSPARGO SPRINKLE 50 MG CAP (Brand)")
+  // often omit DR/ER in CMS's description. Keep them when the description starts
+  // with the drug's own brand name and carries no conflicting ER/DR marker, while
+  // still rejecting explicit wrong-release brand variants (DEPAKOTE ER, AMBIEN CR)
+  // and IR sibling brands (FOCALIN 10 MG for Focalin XR).
+  const brandBase = brand.replace(/\b(extended[\s-]release|delayed[\s-]release)\b/gi, '').trim().toUpperCase();
+  const isBrandRow = Boolean(options.isBrandRow || /\(BRAND\)/i.test(desc));
+  const isUnmarkedOwnBrand = Boolean(
+    isBrandRow &&
+    brandBase &&
+    !candIsEr &&
+    !candIsDr &&
+    desc.toUpperCase().startsWith(`${brandBase} `)
+  );
+
+  if (drugIsEr && !candIsEr && !isUnmarkedOwnBrand) return false;
+  if (drugIsDr && !candIsDr && !isUnmarkedOwnBrand) return false;
   if (drugIsIrSolid && (candIsEr || candIsDr)) return false;
 
   return true;

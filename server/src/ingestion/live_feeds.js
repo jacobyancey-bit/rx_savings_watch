@@ -626,7 +626,7 @@ function matchesNadacIngredientProfile(
   if (!desc) return false;
 
   // Enforce unified form-aware & insulin concentration rule for both brand and generic rows
-  if (options.drug && !matchesDrugFormAndConcentration(desc, options.drug)) {
+  if (options.drug && !matchesDrugFormAndConcentration(desc, options.drug, { isBrandRow: isBrandQuery })) {
     return false;
   }
 

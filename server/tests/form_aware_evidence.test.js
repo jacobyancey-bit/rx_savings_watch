@@ -394,3 +394,22 @@ test('RxNorm picker & ODT form: "Prevacid" resolves to DR capsule, "Prevacid Sol
     true
   );
 });
+
+test('form-aware brand rows: unmarked own-brand CMS NADAC rows (Cymbalta, Jornay PM, Kapspargo) are kept while conflicting brand variants stay rejected', () => {
+  const CYMBALTA = { brand_name: 'Cymbalta', generic_name: 'duloxetine hydrochloride', dosage_form: 'delayed release oral capsule' };
+  const JORNAY = { brand_name: 'Jornay Pm Extended-release', generic_name: 'methylphenidate hydrochloride', dosage_form: 'extended release oral capsule' };
+  const KAPSPARGO = { brand_name: 'Kapspargo', generic_name: 'metoprolol succinate', dosage_form: 'extended release oral capsule' };
+  const DEPAKOTE = { brand_name: 'Depakote', generic_name: 'divalproex sodium', dosage_form: 'delayed release oral tablet' };
+  const AMBIEN = { brand_name: 'Ambien', generic_name: 'zolpidem tartrate', dosage_form: 'oral tablet' };
+  const FOCALIN_XR = { brand_name: 'Focalin Xr', generic_name: 'dexmethylphenidate hydrochloride', dosage_form: 'extended release oral capsule' };
+
+  // Unmarked own-brand rows must NOT be rejected just because CMS omitted DR/ER
+  assert.equal(matchesNadacIngredientProfile('CYMBALTA 20 MG CAPSULE (Brand)', CYMBALTA.generic_name, true, { drug: CYMBALTA }), true);
+  assert.equal(matchesNadacIngredientProfile('JORNAY PM 40 MG CAPSULE (Brand)', JORNAY.generic_name, true, { drug: JORNAY }), true);
+  assert.equal(matchesNadacIngredientProfile('KAPSPARGO SPRINKLE 50 MG CAP (Brand)', KAPSPARGO.generic_name, true, { drug: KAPSPARGO }), true);
+
+  // Explicit conflicting brand variants & IR sibling brands MUST STILL be rejected
+  assert.equal(matchesNadacIngredientProfile('DEPAKOTE ER 500 MG TABLET (Brand)', DEPAKOTE.generic_name, true, { drug: DEPAKOTE }), false);
+  assert.equal(matchesNadacIngredientProfile('AMBIEN CR 12.5 MG TABLET (Brand)', AMBIEN.generic_name, true, { drug: AMBIEN }), false);
+  assert.equal(matchesNadacIngredientProfile('FOCALIN 10 MG TABLET (Brand)', FOCALIN_XR.generic_name, true, { drug: FOCALIN_XR }), false);
+});

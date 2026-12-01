@@ -11,6 +11,7 @@
  */
 
 const { recordIngestionRun } = require('./index');
+const { prepareDrugByRxcuiLookup, repointDrugRxcui } = require('../db');
 const { matchesDrugFormAndConcentration } = require('../detector/rules');
 
 const FETCH_TIMEOUT_MS = 12000;
@@ -974,13 +975,29 @@ async function ingestLiveDrug(db, seed) {
 
   // Step 1: Resolve canonical RxNorm RXCUI (match strictly by brand_name when present so distinct
   // brands sharing ingredients — e.g. Ozempic vs Wegovy, Mydayis vs Adderall XR, Flomax vs Jalyn — NEVER collide!)
-  const existing = (seed.rxcui ? db.prepare('SELECT * FROM drugs WHERE rxcui = ?').get(String(seed.rxcui)) : null) ||
+  const existing = (seed.rxcui ? prepareDrugByRxcuiLookup(db)(seed.rxcui) : null) ||
     (brandName
       ? db.prepare('SELECT * FROM drugs WHERE LOWER(brand_name) = LOWER(?)').get(brandName)
       : db.prepare('SELECT * FROM drugs WHERE brand_name IS NULL AND LOWER(generic_name) = LOWER(?)').get(genericName));
 
   const rxConcept = await fetchRxNormConcept(brandName, genericName, expectedIngredients);
-  const rxcui = existing?.rxcui || rxConcept?.rxcui;
+  let rxcui = existing?.rxcui || rxConcept?.rxcui;
+  // A stored rxcui from an older picker can point at a different product than the drug's
+  // dosage_form (e.g. Effexor XR stored as the IR Effexor tablet). Correct it to the concept
+  // picked now, keeping the old rxcui as an alias so on-device watchlists still resolve.
+  // A branded drug only moves to a branded concept (SBD/BPCK), never to a generic fallback match,
+  // and only to a concept whose dosage form is recognized: otherwise the stored dosage_form would
+  // describe a different product than the new rxcui (e.g. Prilosec -> Granules for Oral Suspension).
+  const conceptFitsDrug = Boolean(rxConcept?.dosage_form) &&
+    (!brandName || ['SBD', 'BPCK'].includes(rxConcept?.tty));
+  if (existing && rxConcept?.rxcui && conceptFitsDrug && String(existing.rxcui) !== rxConcept.rxcui) {
+    const res = repointDrugRxcui(db, existing.id, existing.rxcui, rxConcept.rxcui);
+    if (res.repointed) {
+      rxcui = rxConcept.rxcui;
+    } else {
+      console.warn(`[rxcui] kept ${existing.rxcui} for ${brandName || genericName}: ${rxConcept.rxcui} ${res.reason}`);
+    }
+  }
   if (!rxcui) {
     return { skipped: true, reason: 'No RxNorm RXCUI resolved' };
   }
@@ -1989,7 +2006,7 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
 
   // Check if this canonical drug already exists (prefer explicit rxcui on forceRefresh,
   // otherwise match by brand_name when present so distinct brands never collide!)
-  const existing = (options.rxcui ? db.prepare('SELECT * FROM drugs WHERE rxcui = ?').get(String(options.rxcui)) : null) ||
+  const existing = (options.rxcui ? prepareDrugByRxcuiLookup(db)(options.rxcui) : null) ||
     (canonicalBrand
       ? db.prepare('SELECT * FROM drugs WHERE LOWER(brand_name) = LOWER(?)').get(canonicalBrand)
       : db.prepare('SELECT * FROM drugs WHERE brand_name IS NULL AND LOWER(generic_name) = LOWER(?)').get(canonicalGeneric));

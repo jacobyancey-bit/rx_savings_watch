@@ -1,6 +1,7 @@
 const express = require('express');
 const config = require('../config');
 const { discoverAndIngestDrug } = require('../ingestion/live_feeds');
+const { prepareDrugByRxcuiLookup } = require('../db');
 const {
   getVerifiedPartnersForDrug,
   getConfiguredDiscountCard,
@@ -151,7 +152,8 @@ function createDrugsRouter(db) {
     return true;
   }
 
-  const getDrugByRxcui = db.prepare('SELECT * FROM drugs WHERE rxcui = ?');
+  // Resolves current rxcuis AND previous (aliased) ones, so watchlists stored on-device survive rxcui corrections
+  const findDrugByRxcui = prepareDrugByRxcuiLookup(db);
   const getGenericStatus = db.prepare('SELECT * FROM generic_status WHERE drug_id = ?');
   const getMarket = db.prepare('SELECT * FROM market_availability WHERE drug_id = ?');
   const getShortages = db.prepare('SELECT * FROM drug_shortages WHERE drug_id = ?');
@@ -296,7 +298,7 @@ function createDrugsRouter(db) {
       return res.status(400).json({ error: 'Bad Request', message: 'Invalid RxCUI format.' });
     }
 
-    const drug = getDrugByRxcui.get(rxcui);
+    const drug = findDrugByRxcui(rxcui);
     if (!drug) {
       return res.status(404).json({ error: 'Drug not found' });
     }
@@ -311,6 +313,9 @@ function createDrugsRouter(db) {
 
     res.json({
       ...drug,
+      // Echo the requested rxcui (clients key watchlists by it); canonical_rxcui is the current concept
+      rxcui,
+      canonical_rxcui: drug.rxcui,
       generic_status: genericStatus,
       market_availability: market,
       shortages,
@@ -344,7 +349,7 @@ function createDrugsRouter(db) {
       return res.status(400).json({ error: 'Bad Request', message: 'Invalid issue_type.' });
     }
 
-    const drug = getDrugByRxcui.get(rxcui);
+    const drug = findDrugByRxcui(rxcui);
     if (!drug) {
       return res.status(404).json({ error: 'Drug not found' });
     }
@@ -374,7 +379,7 @@ function createDrugsRouter(db) {
       return res.status(400).json({ error: 'Bad Request', message: 'Invalid RxCUI format.' });
     }
 
-    const drug = getDrugByRxcui.get(rxcui);
+    const drug = findDrugByRxcui(rxcui);
     if (!drug) {
       return res.status(404).json({ error: 'Drug not found' });
     }

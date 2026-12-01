@@ -2,6 +2,7 @@ const express = require('express');
 const config = require('../config');
 const { evaluateSubstitutionStatus, calculateMatchedSavings, evaluateGenericAvailability, distinctBrandName, isBrandMarketRow } = require('../detector/rules');
 const { getDataFreshness } = require('../ingestion');
+const { prepareDrugByRxcuiLookup } = require('../db');
 
 /**
  * Anonymous Check Updates Endpoint
@@ -13,7 +14,8 @@ const { getDataFreshness } = require('../ingestion');
 function createCheckUpdatesRouter(db) {
   const router = express.Router();
 
-  const getDrugByRxcui = db.prepare('SELECT * FROM drugs WHERE rxcui = ?');
+  // Resolves current rxcuis AND previous (aliased) ones, so watchlists stored on-device survive rxcui corrections
+  const findDrugByRxcui = prepareDrugByRxcuiLookup(db);
   const getAlertsForDrug = db.prepare(`
     SELECT * FROM alert_events 
     WHERE drug_id = ? AND detected_at > ?
@@ -96,7 +98,7 @@ function createCheckUpdatesRouter(db) {
     let totalUpdatesFound = 0;
 
     for (const rxcui of uniqueRxcuis) {
-      const drug = getDrugByRxcui.get(rxcui);
+      const drug = findDrugByRxcui(rxcui);
       if (!drug) {
         continue;
       }
@@ -164,7 +166,10 @@ function createCheckUpdatesRouter(db) {
       totalUpdatesFound += formattedAlerts.length;
 
       results.push({
-        rxcui: drug.rxcui,
+        // Echo the rxcui the client sent: the app matches results (and strips chaff) by it.
+        // canonical_rxcui is the corrected current concept when the requested one is an alias.
+        rxcui,
+        canonical_rxcui: drug.rxcui,
         brand_name: drug.brand_name,
         generic_name: drug.generic_name,
         drug_type: drug.drug_type,

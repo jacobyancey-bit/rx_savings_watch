@@ -107,6 +107,17 @@ CREATE TABLE IF NOT EXISTS ingestion_runs (
 
 CREATE INDEX IF NOT EXISTS idx_ingestion_runs_feed ON ingestion_runs(feed_name, completed_at DESC);
 
+-- 5b. RxCUI Aliases: previous rxcuis of a drug whose stored rxcui was corrected to the canonical
+-- RxNorm concept. App watchlists, reminders and transfer links store rxcuis on-device, so every
+-- rxcui ever served must keep resolving to the same drug.
+CREATE TABLE IF NOT EXISTS drug_rxcui_aliases (
+    alias_rxcui TEXT PRIMARY KEY,
+    drug_id INTEGER NOT NULL REFERENCES drugs(id) ON DELETE CASCADE,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_drug_rxcui_aliases_drug ON drug_rxcui_aliases(drug_id);
+
 -- 6. Anonymous Data Quality Flags: Zero-PII crowd-sourced accuracy feedback
 CREATE TABLE IF NOT EXISTS data_flags (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

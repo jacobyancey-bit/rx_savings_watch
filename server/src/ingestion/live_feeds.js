@@ -1823,6 +1823,56 @@ function ndcRecordMatchesExpected(record, expectedIngredients, cleanLower = null
 }
 
 /**
+ * OpenFDA names some products' strengths as separate brands under ONE application
+ * ("Catapres-TTS-1", "-2", "-3" = 0.1/0.2/0.3 mg/day, all NDA018891). Using the primary
+ * record's name made the drug's brand depend on which strength OpenFDA listed first.
+ * Returns the shared base ("Catapres-TTS") when the primary's brand ends in a number and at
+ * least two brand names under the same application differ only by that trailing number;
+ * otherwise null. Release suffixes (Toprol-XL, Cardizem CD) never match.
+ */
+function strengthIndexedBrandBase(primary, results) {
+  const brand = String(primary?.brand_name || '').trim();
+  const m = brand.match(/^(.*?\S)[\s-]+\d+$/);
+  if (!m || !primary.application_number) return null;
+  const base = m[1];
+  const baseLower = base.toLowerCase();
+  const variants = new Set(
+    results
+      .filter(r => r.application_number === primary.application_number)
+      .map(r => String(r.brand_name || '').trim().toLowerCase())
+      .filter(b => b.startsWith(baseLower) && /^[\s-]+\d+$/.test(b.slice(baseLower.length)))
+  );
+  return variants.size >= 2 ? base : null;
+}
+
+/**
+ * For a strength-indexed base ("Catapres-TTS"), prefer RxNorm's bracketed brand when it is the
+ * leading word(s) of the base and its SBDs contain the product's ingredients ("[Catapres]"
+ * clonidine patches), so discovery and the seed list name the drug the same way.
+ */
+async function resolveRxNormBrandForBase(base, activeIngredientNames) {
+  const words = base.split(/[\s-]+/).filter(Boolean);
+  const ings = activeIngredientNames.map(n => normalizeIngredientName(n)).filter(Boolean);
+  for (let n = words.length; n >= 1; n--) {
+    const candidate = words.slice(0, n).join(' ');
+    const data = await fetchJsonSafe(`https://rxnav.nlm.nih.gov/REST/drugs.json?name=${encodeURIComponent(candidate)}`);
+    const sbds = (data?.drugGroup?.conceptGroup || [])
+      .filter(g => g.tty === 'SBD')
+      .flatMap(g => g.conceptProperties || []);
+    for (const p of sbds) {
+      const b = extractRxNormBrand(p.name);
+      const nameLower = String(p.name || '').toLowerCase();
+      if (!b || ings.length === 0 || !ings.every(i => nameLower.includes(i))) continue;
+      const baseLower = base.toLowerCase();
+      if (baseLower === b || baseLower.startsWith(`${b}-`) || baseLower.startsWith(`${b} `)) {
+        return p.name.match(/\[([^\]]+)\]\s*$/)[1].trim();
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Resolve canonical drugs.generic_name from the selected primary OpenFDA NDC record.
  * Strips FDA 4-letter biosimilar suffixes (e.g. "adalimumab-bwwd") when resolving a
  * reference biologic brand (e.g. "Humira") that fell back to a biosimilar listing,
@@ -2027,7 +2077,20 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
   }
 
   // For pure generic ANDA searches (where brand_name === generic_name), keep brand_name null
-  const rawBrand = primary.brand_name ? primary.brand_name.trim() : null;
+  let rawBrand = primary.brand_name ? primary.brand_name.trim() : null;
+  let strengthBase = legacyBrandAlias ? null : strengthIndexedBrandBase(primary, results);
+  // A strength-specific query ("Catapres-tts-1") only returns that strength's records, so look up
+  // the application's other brand names (only for brands ending in a separate number).
+  if (!legacyBrandAlias && !strengthBase && /[\s-]\d+$/.test(rawBrand || '') && primary.application_number) {
+    const appData = await fetchJsonSafe(
+      `https://api.fda.gov/drug/ndc.json?search=application_number:${encodeURIComponent(`"${primary.application_number}"`)}&limit=100`
+    );
+    strengthBase = strengthIndexedBrandBase(primary, appData?.results || []);
+  }
+  if (strengthBase) {
+    const ingredientNames = (primary.active_ingredients || []).map(a => a.name || '');
+    rawBrand = (await resolveRxNormBrandForBase(strengthBase, ingredientNames)) || strengthBase;
+  }
   const isUnbrandedGeneric = !legacyBrandAlias && rawBrand && rawBrand.toLowerCase() === canonicalGeneric;
   const canonicalBrand = legacyBrandAlias || (isUnbrandedGeneric ? null : (rawBrand ? toTitleCase(rawBrand) : null));
   const dosageForm = primary.dosage_form ? primary.dosage_form.toLowerCase() : null;
@@ -2209,6 +2272,8 @@ module.exports = {
   filterRxNormConcepts,
   extractRxNormDosageForm,
   resolveCanonicalDosageForm,
+  strengthIndexedBrandBase,
+  resolveRxNormBrandForBase,
   extractRxNormStrength,
   matchesNadacIngredientProfile,
   buildNadacQueryTokens,

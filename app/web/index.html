@@ -165,8 +165,10 @@
        itself is >= 960px wide, so .rx-app-wide is set from the panel's measured width (script
        below), not a window media query: the gap between window and panel width depends on the
        scrollbar (0px on Mac/phones, ~15-17px on Windows, more when zoomed). */
-    #rx-app.rx-app-wide { height: min(72dvh, 660px); min-height: 540px; }
-    #rx-app.rx-app-wide.rx-app-empty { height: 460px; min-height: 450px; }
+    /* Tall enough for the medication page and bottom sheets without scrolling inside a
+       small box. (A shorter "empty cabinet" height used to stick even after adding a
+       medication, leaving ~330px of usable space.) */
+    #rx-app.rx-app-wide { height: min(85dvh, 760px); min-height: 600px; }
 
     /* Pricing section below the app (shared container alignment) */
     .rx-pricing { padding-top: 28px; padding-bottom: 12px; }
@@ -419,8 +421,6 @@
             btn.setAttribute('aria-expanded', 'true');
           });
         }
-      } else if (appEl) {
-        appEl.classList.add('rx-app-empty');
       }
       // Must match `MediaQuery.sizeOf(context).width >= 960` in lib/screens/home_screen.dart.
       // clientWidth is the panel's inner width, the same size Flutter lays out in. Changing

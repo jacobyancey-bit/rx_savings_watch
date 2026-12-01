@@ -12,7 +12,10 @@ class SearchScreen extends StatefulWidget {
   final bool embedded;
   final String? initialQuery;
 
-  const SearchScreen({super.key, this.embedded = false, this.initialQuery});
+  /// Tests pass a fake to control response timing; the app uses the configured server.
+  final ApiService? api;
+
+  const SearchScreen({super.key, this.embedded = false, this.initialQuery, this.api});
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -53,7 +56,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     try {
       final provider = context.read<CabinetProvider>();
-      final api = ApiService(baseUrl: provider.serverUrl);
+      final api = widget.api ?? ApiService(baseUrl: provider.serverUrl);
       final drugs = await api.getDrugs(limit: 300);
       if (!mounted) return;
       setState(() {
@@ -73,8 +76,40 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  List<Drug> _localMatches(String q) {
+    return _allCatalogDrugs.where((d) {
+      final b = d.brandName?.toLowerCase() ?? '';
+      final g = d.genericName.toLowerCase();
+      final r = d.rxcui.toLowerCase();
+      return b.contains(q) || g.contains(q) || r.contains(q);
+    }).toList();
+  }
+
+  /// Puts the plain generic first when someone types a generic name (what's on most
+  /// pharmacy labels), then exact/prefix name matches, then everything else.
+  List<Drug> _rank(List<Drug> drugs, String q) {
+    int score(Drug d) {
+      final b = d.brandName?.toLowerCase() ?? '';
+      final g = d.genericName.toLowerCase();
+      if (d.isUnbrandedGeneric && g.startsWith(q)) return 0;
+      if (b == q || g == q) return 1;
+      if (b.startsWith(q) || g.startsWith(q)) return 2;
+      return 3;
+    }
+
+    final indexed = drugs.asMap().entries.toList()
+      ..sort((x, y) {
+        final c = score(x.value).compareTo(score(y.value));
+        return c != 0 ? c : x.key.compareTo(y.key); // stable
+      });
+    return [for (final e in indexed) e.value];
+  }
+
   void _onSearchChanged(String rawQuery) {
     _debounce?.cancel();
+    // Invalidate any database search still in flight: its results belong to older text
+    // and must never replace the list for what's typed now.
+    _liveSearchSeq++;
     final query = rawQuery.trim();
 
     if (query.isEmpty) {
@@ -87,22 +122,27 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     final q = query.toLowerCase();
-    final localMatches = _allCatalogDrugs.where((d) {
-      final b = d.brandName?.toLowerCase() ?? '';
-      final g = d.genericName.toLowerCase();
-      final r = d.rxcui.toLowerCase();
-      return b.contains(q) || g.contains(q) || r.contains(q);
-    }).toList();
+    final localMatches = _rank(_localMatches(q), q);
 
     setState(() {
       _filteredDrugs = localMatches;
+      _isLiveSearching = false;
       _liveSearchNote = null;
     });
 
-    // If no local match and user typed at least 3 chars, auto-search official FDA/RxNorm databases after a short pause
-    if (localMatches.isEmpty && query.length >= 3) {
+    if (query.length < 3) return;
+    if (localMatches.isEmpty) {
+      // Nothing local: search official FDA/RxNorm databases after a short pause
       _debounce = Timer(const Duration(milliseconds: 900), () {
         _searchLiveFederalDatabases(query);
+      });
+    } else if (query.length >= 4 &&
+        !localMatches.any((d) => d.isUnbrandedGeneric) &&
+        localMatches.any((d) => d.genericName.toLowerCase().contains(q))) {
+      // Only brand entries matched a generic name (e.g. "lisinopril" -> Prinivil, Zestril):
+      // quietly look up the plain generic too and merge it in at the top.
+      _debounce = Timer(const Duration(milliseconds: 900), () {
+        _searchLiveFederalDatabases(query, background: true);
       });
     }
   }
@@ -111,26 +151,41 @@ class _SearchScreenState extends State<SearchScreen> {
     String query, {
     bool autoOpenFirst = false,
     String? autoOpenStrength,
+    bool background = false,
   }) async {
     _debounce?.cancel();
     final trimmed = query.trim();
     if (trimmed.length < 3) return;
 
-    // Track request sequence so a newer full-word search (e.g. "pramipexole")
-    // is NEVER dropped while an earlier partial-word search (e.g. "pram") is still in flight.
+    // Each search (and each keystroke, see _onSearchChanged) bumps the sequence, so only
+    // the newest request may update the list.
     final reqId = ++_liveSearchSeq;
+    bool isStale() =>
+        !mounted || reqId != _liveSearchSeq || _controller.text.trim() != trimmed;
 
-    setState(() {
-      _isLiveSearching = true;
-      _liveSearchNote = null;
-    });
+    if (!background) {
+      setState(() {
+        _isLiveSearching = true;
+        _liveSearchNote = null;
+      });
+    }
 
     try {
       final provider = context.read<CabinetProvider>();
-      final api = ApiService(baseUrl: provider.serverUrl);
+      final api = widget.api ?? ApiService(baseUrl: provider.serverUrl);
       final results = await api.getDrugs(query: trimmed, limit: 25);
 
-      if (!mounted || reqId != _liveSearchSeq) return;
+      if (isStale()) return;
+      if (background) {
+        final q = trimmed.toLowerCase();
+        final merged = [
+          ..._filteredDrugs,
+          for (final d in results)
+            if (!_filteredDrugs.any((e) => e.rxcui == d.rxcui)) d,
+        ];
+        setState(() => _filteredDrugs = _rank(merged, q));
+        return;
+      }
       if (results.isNotEmpty) {
         // Merge newly discovered canonical drug(s) into local catalog list without duplicates
         final updatedCatalog = List<Drug>.from(_allCatalogDrugs);
@@ -165,7 +220,7 @@ class _SearchScreenState extends State<SearchScreen> {
         });
       }
     } catch (_) {
-      if (!mounted || reqId != _liveSearchSeq) return;
+      if (isStale() || background) return;
       setState(() {
         _isLiveSearching = false;
         _liveSearchNote = 'Could not reach public medication databases right now. Please try again.';
@@ -246,12 +301,13 @@ class _SearchScreenState extends State<SearchScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Row(
                 children: [
-                  Icon(Icons.verified_outlined, size: 16, color: Colors.teal.shade700),
+                  Icon(Icons.verified_outlined, size: 16, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       _liveSearchNote!,
-                      style: TextStyle(fontSize: 13, color: Colors.teal.shade800),
+                      // Theme primary keeps contrast in dark mode too (teal.shade800 did not).
+                      style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.primary),
                     ),
                   ),
                 ],
@@ -389,38 +445,24 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           subtitle: Text(
             '${drug.subtitle}  •  Tap to view details',
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 13.5),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13.5),
           ),
           trailing: watched
               ? Chip(
-                  label: const Text('In Cabinet', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  label: const Text('In cabinet', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   backgroundColor: Colors.teal.shade50,
                   side: BorderSide(color: Colors.teal.shade300),
                 )
               : FilledButton.tonalIcon(
+                  // Same word as everywhere else. Add first; refill tracking is an
+                  // optional next step offered in the confirmation.
                   onPressed: () async {
                     await cabinet.addDrug(drug);
                     if (!context.mounted) return;
-                    final tracked = await RefillSetupSheet.show(
-                      context,
-                      drug,
-                      isAddFlow: true,
-                    );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            tracked == true
-                                ? '${drug.displayName} added with refill tracking'
-                                : '${drug.displayName} added to your cabinet',
-                          ),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    }
+                    showAddedSnackBar(context, drug);
                   },
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Watch'),
+                  label: const Text('Add'),
                 ),
         );
       },

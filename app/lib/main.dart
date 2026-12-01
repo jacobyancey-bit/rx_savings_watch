@@ -284,11 +284,15 @@ class RxSavingsWatchApp extends StatelessWidget {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surface,
-        selectedColor: const Color(0xFFECFDF5),
+        // Selected chips (e.g. the chosen strength) must stand out clearly from the rest.
+        selectedColor: const Color(0xFFD1FAE5),
+        checkmarkColor: primary,
         side: WidgetStateBorderSide.resolveWith(
-          (states) => states.contains(WidgetState.focused)
+          (states) =>
+              states.contains(WidgetState.focused) ||
+                  states.contains(WidgetState.selected)
               ? const BorderSide(color: primary, width: 2)
-              : const BorderSide(color: outline, width: 1),
+              : const BorderSide(color: controlOutline, width: 1),
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         labelStyle: GoogleFonts.plusJakartaSans(
@@ -421,10 +425,14 @@ class RxSavingsWatchApp extends StatelessWidget {
         style: ButtonStyle(side: _focusSide(primary)),
       ),
       chipTheme: ChipThemeData(
+        selectedColor: const Color(0xFF064E3B),
+        checkmarkColor: primary,
         side: WidgetStateBorderSide.resolveWith(
-          (states) => states.contains(WidgetState.focused)
+          (states) =>
+              states.contains(WidgetState.focused) ||
+                  states.contains(WidgetState.selected)
               ? const BorderSide(color: primary, width: 2)
-              : const BorderSide(color: outline, width: 1),
+              : const BorderSide(color: controlOutline, width: 1),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(

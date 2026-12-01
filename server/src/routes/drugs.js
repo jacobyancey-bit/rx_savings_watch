@@ -23,6 +23,84 @@ function escapeLike(str) {
 }
 
 /**
+ * Bounded Levenshtein edit distance for strict local typo fallback.
+ * Returns maxDist + 1 early when distance exceeds maxDist.
+ */
+function boundedEditDistance(a, b, maxDist) {
+  if (Math.abs(a.length - b.length) > maxDist) return maxDist + 1;
+  if (a === b) return 0;
+  const m = a.length;
+  const n = b.length;
+  let prev = new Array(n + 1);
+  let curr = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    let rowMin = curr[0];
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[n];
+}
+
+function findFuzzyCatalogMatches(allDrugs, rawQuery, limit) {
+  const q = rawQuery.toLowerCase().trim();
+  // Require single alphabetic word >= 4 chars (keeps non-drugs / multi-word phrases / numbers out)
+  if (q.length < 4 || !/^[a-z-]+$/.test(q)) return [];
+
+  const maxDist = q.length >= 8 ? 2 : 1;
+  const scored = [];
+
+  for (const drug of allDrugs) {
+    const candidates = [];
+    if (drug.brand_name) {
+      candidates.push(drug.brand_name.toLowerCase().trim());
+      for (const tok of drug.brand_name.toLowerCase().split(/[^a-z-]+/)) {
+        if (tok.length >= 4) candidates.push(tok);
+      }
+    }
+    if (drug.generic_name) {
+      for (const tok of drug.generic_name.toLowerCase().split(/[^a-z-]+/)) {
+        if (tok.length >= 4) candidates.push(tok);
+      }
+    }
+
+    let bestDist = maxDist + 1;
+    for (const cand of candidates) {
+      // Must share first letter to prevent unrelated short-word collisions
+      if (cand[0] !== q[0]) continue;
+      const d = boundedEditDistance(q, cand, maxDist);
+      const maxLen = Math.max(q.length, cand.length);
+      if (d <= maxDist && d / maxLen <= 0.25 && d < bestDist) {
+        bestDist = d;
+      }
+    }
+
+    if (bestDist <= maxDist) {
+      scored.push({ drug, dist: bestDist });
+    }
+  }
+
+  scored.sort((a, b) => {
+    if (a.dist !== b.dist) return a.dist - b.dist;
+    const na = (a.drug.brand_name || a.drug.generic_name || '').toLowerCase();
+    const nb = (b.drug.brand_name || b.drug.generic_name || '').toLowerCase();
+    return na.localeCompare(nb);
+  });
+
+  return scored.slice(0, limit).map((s) => s.drug);
+}
+
+/**
  * Drug details and lookup router with search, pagination, and abuse-protected live discovery
  * @param {import('node:sqlite').DatabaseSync} db
  * @returns {express.Router}
@@ -94,6 +172,7 @@ function createDrugsRouter(db) {
        OR generic_name LIKE ? ESCAPE '\\'
        OR rxcui LIKE ? ESCAPE '\\'
   `);
+  const listAllDrugsStmt = db.prepare('SELECT * FROM drugs');
 
   async function handleDrugSearch(req, res, { rawQuery, rawLimit, rawOffset, rawLive }) {
     const query = rawQuery ? String(rawQuery).trim().slice(0, 80) : '';
@@ -105,6 +184,15 @@ function createDrugsRouter(db) {
     let drugs = searchDrugsStmt.all(pattern, pattern, pattern, limit, offset);
     let totalCount = countSearchDrugsStmt.get(pattern, pattern, pattern).total;
     let discoveredLive = false;
+
+    // Fast local fuzzy typo fallback before hitting external federal APIs
+    if (drugs.length === 0 && offset === 0 && query.length >= 4) {
+      const fuzzyMatches = findFuzzyCatalogMatches(listAllDrugsStmt.all(), query, limit);
+      if (fuzzyMatches.length > 0) {
+        drugs = fuzzyMatches;
+        totalCount = fuzzyMatches.length;
+      }
+    }
 
     // On-demand canonical federal cross-reference with negative-caching & per-IP abuse cap
     const queryKey = query.toLowerCase();

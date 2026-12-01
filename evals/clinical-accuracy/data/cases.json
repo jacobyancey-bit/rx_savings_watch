@@ -1,0 +1,583 @@
+[
+  {
+    "id": "G01",
+    "category": "generic_available",
+    "query": "Lipitor",
+    "expect_match_any": [
+      "lipitor",
+      "atorvastatin"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G02",
+    "category": "generic_available",
+    "query": "Crestor",
+    "expect_match_any": [
+      "crestor",
+      "rosuvastatin"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G03",
+    "category": "generic_available",
+    "query": "Synthroid",
+    "expect_match_any": [
+      "synthroid",
+      "levothyroxine"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G04",
+    "category": "generic_available",
+    "query": "Plavix",
+    "expect_match_any": [
+      "plavix",
+      "clopidogrel"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G05",
+    "category": "generic_available",
+    "query": "Norvasc",
+    "expect_match_any": [
+      "norvasc",
+      "amlodipine"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G06",
+    "category": "generic_available",
+    "query": "Zoloft",
+    "expect_match_any": [
+      "zoloft",
+      "sertraline"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G07",
+    "category": "generic_available",
+    "query": "Prozac",
+    "expect_match_any": [
+      "prozac",
+      "fluoxetine"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G08",
+    "category": "generic_available",
+    "query": "Lexapro",
+    "expect_match_any": [
+      "lexapro",
+      "escitalopram"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G09",
+    "category": "generic_available",
+    "query": "Lyrica",
+    "expect_match_any": [
+      "lyrica",
+      "pregabalin"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G10",
+    "category": "generic_available",
+    "query": "Celebrex",
+    "expect_match_any": [
+      "celebrex",
+      "celecoxib"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G11",
+    "category": "generic_available",
+    "query": "Adderall",
+    "expect_match_any": [
+      "adderall",
+      "amphetamine",
+      "dextroamphetamine"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G12",
+    "category": "generic_available",
+    "query": "Advair",
+    "expect_match_any": [
+      "advair",
+      "fluticasone",
+      "salmeterol"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G13",
+    "category": "generic_available",
+    "query": "Metformin",
+    "expect_match_any": [
+      "metformin",
+      "glucophage"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G14",
+    "category": "generic_available",
+    "query": "Lisinopril",
+    "expect_match_any": [
+      "lisinopril",
+      "prinivil",
+      "zestril"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G15",
+    "category": "generic_available",
+    "query": "Losartan",
+    "expect_match_any": [
+      "losartan",
+      "cozaar"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G16",
+    "category": "generic_available",
+    "query": "Omeprazole",
+    "expect_match_any": [
+      "omeprazole",
+      "prilosec"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G17",
+    "category": "generic_available",
+    "query": "Gabapentin",
+    "expect_match_any": [
+      "gabapentin",
+      "neurontin"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "G18",
+    "category": "generic_available",
+    "query": "Symbicort",
+    "expect_match_any": [
+      "symbicort",
+      "budesonide",
+      "formoterol"
+    ],
+    "expect_generic_available": true,
+    "allow_live": false
+  },
+  {
+    "id": "B01",
+    "category": "brand_only",
+    "query": "Ozempic",
+    "expect_match_any": [
+      "ozempic",
+      "semaglutide"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B02",
+    "category": "brand_only",
+    "query": "Wegovy",
+    "expect_match_any": [
+      "wegovy",
+      "semaglutide"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B03",
+    "category": "brand_only",
+    "query": "Rybelsus",
+    "expect_match_any": [
+      "rybelsus",
+      "semaglutide"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B04",
+    "category": "brand_only",
+    "query": "Mounjaro",
+    "expect_match_any": [
+      "mounjaro",
+      "tirzepatide"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B05",
+    "category": "brand_only",
+    "query": "Zepbound",
+    "expect_match_any": [
+      "zepbound",
+      "tirzepatide"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B06",
+    "category": "brand_only",
+    "query": "Jardiance",
+    "expect_match_any": [
+      "jardiance",
+      "empagliflozin"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B07",
+    "category": "brand_only",
+    "query": "Dupixent",
+    "expect_match_any": [
+      "dupixent",
+      "dupilumab"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B08",
+    "category": "brand_only",
+    "query": "Skyrizi",
+    "expect_match_any": [
+      "skyrizi",
+      "risankizumab"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B09",
+    "category": "brand_only",
+    "query": "Rinvoq",
+    "expect_match_any": [
+      "rinvoq",
+      "upadacitinib"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B10",
+    "category": "brand_only",
+    "query": "Cosentyx",
+    "expect_match_any": [
+      "cosentyx",
+      "secukinumab"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B11",
+    "category": "brand_only",
+    "query": "Taltz",
+    "expect_match_any": [
+      "taltz",
+      "ixekizumab"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B12",
+    "category": "brand_only",
+    "query": "Otezla",
+    "expect_match_any": [
+      "otezla",
+      "apremilast"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B13",
+    "category": "brand_only",
+    "query": "Trulicity",
+    "expect_match_any": [
+      "trulicity",
+      "dulaglutide"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "B14",
+    "category": "brand_only",
+    "query": "Enbrel",
+    "expect_match_any": [
+      "enbrel",
+      "etanercept"
+    ],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
+    "id": "I01",
+    "category": "generic_name_lookup",
+    "query": "atorvastatin",
+    "expect_match_any": [
+      "atorvastatin",
+      "lipitor"
+    ],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "I02",
+    "category": "generic_name_lookup",
+    "query": "apixaban",
+    "expect_match_any": [
+      "apixaban",
+      "eliquis"
+    ],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "I03",
+    "category": "generic_name_lookup",
+    "query": "empagliflozin",
+    "expect_match_any": [
+      "empagliflozin",
+      "jardiance"
+    ],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "I04",
+    "category": "generic_name_lookup",
+    "query": "semaglutide",
+    "expect_match_any": [
+      "semaglutide",
+      "ozempic",
+      "wegovy",
+      "rybelsus"
+    ],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "I05",
+    "category": "generic_name_lookup",
+    "query": "sertraline",
+    "expect_match_any": [
+      "sertraline",
+      "zoloft"
+    ],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "I06",
+    "category": "generic_name_lookup",
+    "query": "rosuvastatin",
+    "expect_match_any": [
+      "rosuvastatin",
+      "crestor"
+    ],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "I07",
+    "category": "generic_name_lookup",
+    "query": "levothyroxine",
+    "expect_match_any": [
+      "levothyroxine",
+      "synthroid"
+    ],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "I08",
+    "category": "generic_name_lookup",
+    "query": "rivaroxaban",
+    "expect_match_any": [
+      "rivaroxaban",
+      "xarelto"
+    ],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "T01",
+    "category": "typo_resilience",
+    "query": "lipiter",
+    "expect_match_any": [
+      "lipitor",
+      "atorvastatin"
+    ],
+    "expect_generic_available": null,
+    "allow_live": true
+  },
+  {
+    "id": "T02",
+    "category": "typo_resilience",
+    "query": "ozempik",
+    "expect_match_any": [
+      "ozempic",
+      "semaglutide"
+    ],
+    "expect_generic_available": null,
+    "allow_live": true
+  },
+  {
+    "id": "T03",
+    "category": "typo_resilience",
+    "query": "metformn",
+    "expect_match_any": [
+      "metformin"
+    ],
+    "expect_generic_available": null,
+    "allow_live": true
+  },
+  {
+    "id": "T04",
+    "category": "typo_resilience",
+    "query": "eliqus",
+    "expect_match_any": [
+      "eliquis",
+      "apixaban"
+    ],
+    "expect_generic_available": null,
+    "allow_live": true
+  },
+  {
+    "id": "T05",
+    "category": "typo_resilience",
+    "query": "jardince",
+    "expect_match_any": [
+      "jardiance",
+      "empagliflozin"
+    ],
+    "expect_generic_available": null,
+    "allow_live": true
+  },
+  {
+    "id": "T06",
+    "category": "typo_resilience",
+    "query": "synthriod",
+    "expect_match_any": [
+      "synthroid",
+      "levothyroxine"
+    ],
+    "expect_generic_available": null,
+    "allow_live": true
+  },
+  {
+    "id": "T07",
+    "category": "typo_resilience",
+    "query": "atorvastin",
+    "expect_match_any": [
+      "atorvastatin",
+      "lipitor"
+    ],
+    "expect_generic_available": null,
+    "allow_live": true
+  },
+  {
+    "id": "T08",
+    "category": "typo_resilience",
+    "query": "gabapntin",
+    "expect_match_any": [
+      "gabapentin",
+      "neurontin"
+    ],
+    "expect_generic_available": null,
+    "allow_live": true
+  },
+  {
+    "id": "N01",
+    "category": "negative_non_drugs",
+    "query": "xyzzyNotADrug123",
+    "expect_match_any": [],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "N02",
+    "category": "negative_non_drugs",
+    "query": "qwertyuiopzxcv",
+    "expect_match_any": [],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "N03",
+    "category": "negative_non_drugs",
+    "query": "banana smoothie",
+    "expect_match_any": [],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "N04",
+    "category": "negative_non_drugs",
+    "query": "vitamin unicorn",
+    "expect_match_any": [],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "N05",
+    "category": "negative_non_drugs",
+    "query": "999999999999",
+    "expect_match_any": [],
+    "expect_generic_available": null,
+    "allow_live": false
+  },
+  {
+    "id": "N06",
+    "category": "negative_non_drugs",
+    "query": "asdfghjkl",
+    "expect_match_any": [],
+    "expect_generic_available": null,
+    "allow_live": false
+  }
+]

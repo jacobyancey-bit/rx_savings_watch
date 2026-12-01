@@ -5,6 +5,26 @@ import '../models/drug.dart';
 import '../models/refill_info.dart';
 import '../providers/cabinet_provider.dart';
 
+/// Confirms a medication was added, and offers refill tracking as an optional next step
+/// (instead of opening the refill form before anything is confirmed).
+void showAddedSnackBar(BuildContext context, Drug drug) {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.clearSnackBars();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text('${drug.displayName} added to your cabinet'),
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(
+        label: 'Track refills',
+        onPressed: () {
+          if (context.mounted) RefillSetupSheet.show(context, drug);
+        },
+      ),
+    ),
+  );
+}
+
 class RefillSetupSheet extends StatefulWidget {
   final Drug drug;
   final bool isAddFlow;

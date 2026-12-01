@@ -512,3 +512,44 @@ test('RxNorm picker: "ProAir HFA" -> metered dose inhaler, not the 2 ProAir DPIs
     assert.equal(extractRxNormDosageForm(picked[0].name), 'metered dose inhaler');
   }
 });
+
+test('RxNorm picker: Ozempic resolves to its pen injector (not the new Ozempic oral tablets), insulins to U-100', () => {
+  // Real RxNav concepts (2026-12-01)
+  const ozempicRx = [
+    { rxcui: '2398842', name: '3 ML semaglutide 1.34 MG/ML Pen Injector [Ozempic]' },
+    { rxcui: '2599365', name: '3 ML semaglutide 2.68 MG/ML Pen Injector [Ozempic]' },
+    { rxcui: '2619154', name: '0.25 MG, 0.5 MG Dose 3 ML semaglutide 0.68 MG/ML Pen Injector [Ozempic]' },
+    { rxcui: '2736944', name: 'semaglutide 1.5 MG Oral Tablet [Ozempic]' },
+    { rxcui: '2736946', name: 'semaglutide 4 MG Oral Tablet [Ozempic]' },
+    { rxcui: '2736948', name: 'semaglutide 9 MG Oral Tablet [Ozempic]' },
+  ];
+  const humalogRx = [
+    { rxcui: '1652242', name: '3 ML insulin lispro 200 UNT/ML Pen Injector [Humalog]' },
+    { rxcui: '1652640', name: '3 ML insulin lispro 100 UNT/ML Pen Injector [Humalog]' },
+    { rxcui: '1652646', name: '3 ML insulin lispro 100 UNT/ML Cartridge [Humalog]' },
+    { rxcui: '1926332', name: '0.5 UNT Doses 3 ML insulin lispro 100 UNT/ML Pen Injector [Humalog]' },
+    { rxcui: '2621572', name: 'Sensor 3 ML insulin lispro 100 UNT/ML Pen Injector [Humalog]' },
+    { rxcui: '865098', name: 'insulin lispro 100 UNT/ML Injectable Solution [Humalog]' },
+  ];
+  for (const order of [ozempicRx, [...ozempicRx].reverse()]) {
+    const p = filterRxNormConcepts(order, { brandName: 'Ozempic', expectedIngredients: ['semaglutide'] })[0];
+    assert.equal(p.rxcui, '2398842');
+    assert.equal(extractRxNormDosageForm(p.name), 'pen injector');
+  }
+  for (const order of [humalogRx, [...humalogRx].reverse()]) {
+    const p = filterRxNormConcepts(order, { brandName: 'Humalog', expectedIngredients: ['insulin lispro'] })[0];
+    assert.equal(p.rxcui, '1652640', 'U-100 KwikPen, never the U-200 pen');
+  }
+});
+
+test('RxNorm strength: concentration wins over a leading package quantity (insulin NADAC matching keys off it)', () => {
+  const { extractRxNormStrength } = require('../src/ingestion/live_feeds');
+  assert.equal(extractRxNormStrength('3 ML insulin lispro 100 UNT/ML Pen Injector [Humalog]'), '100 unt/ml');
+  assert.equal(extractRxNormStrength('3 ML insulin lispro 200 UNT/ML Pen Injector [Humalog]'), '200 unt/ml');
+  assert.equal(extractRxNormStrength('3 ML semaglutide 1.34 MG/ML Pen Injector [Ozempic]'), '1.34 mg/ml');
+  assert.equal(extractRxNormStrength('0.8 ML adalimumab 50 MG/ML Auto-Injector [Humira]'), '50 mg/ml');
+  assert.equal(extractRxNormStrength('200 ACTUAT albuterol 0.09 MG/ACTUAT Metered Dose Inhaler [ProAir]'), '0.09 mg/actuat');
+  // Oral solids unchanged
+  assert.equal(extractRxNormStrength('24 HR venlafaxine 75 MG Extended Release Oral Capsule [Effexor]'), '75 mg');
+  assert.equal(extractRxNormStrength('amoxicillin 500 MG / clavulanate 125 MG Oral Tablet [Augmentin]'), '500 mg');
+});

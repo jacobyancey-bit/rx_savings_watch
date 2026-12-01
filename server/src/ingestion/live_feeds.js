@@ -56,7 +56,7 @@ function formatFdaDate(raw) {
   return null;
 }
 
-const SALT_SUFFIX_REGEX = /\b(hydrochloride|hcl|dihydrochloride|sodium|potassium|calcium|magnesium|mesylate|besylate|tartrate|bitartrate|succinate|fumarate|hemifumarate|maleate|citrate|acetate|phosphate|sulfate|bisulfate|bromide|chloride|dimesylate|monohydrate|dihydrate|trihydrate|anhydrous|tromethamine|olamine|propionate|valerate|dipropionate|acetonide|saccharate|aspartate|gluconate|lactate|nitrate|oxide|benzoate|pamoate|stearate|tosylate|xinafoate|furoate|malate|carbonate|bicarbonate|erbumine|medoxomil|cilexetil|pivoxil|k\b|na\b)\b/gi;
+const SALT_SUFFIX_REGEX = /\b(hydrochloride|hcl|dihydrochloride|sodium|potassium|calcium|magnesium|mesylate|besylate|tartrate|bitartrate|succinate|fumarate|hemifumarate|maleate|citrate|acetate|phosphate|sulfate|bisulfate|bromide|chloride|dimesylate|monohydrate|dihydrate|trihydrate|anhydrous|tromethamine|olamine|propionate|valerate|oxalate|hydrobromide|hbr|dipropionate|acetonide|saccharate|aspartate|gluconate|lactate|nitrate|oxide|benzoate|pamoate|stearate|tosylate|xinafoate|furoate|malate|carbonate|bicarbonate|erbumine|medoxomil|cilexetil|pivoxil|k\b|na\b)\b/gi;
 // NOTE: "disoproxil" and "alafenamide" are intentionally NOT stripped: tenofovir disoproxil (TDF)
 // and tenofovir alafenamide (TAF) are clinically distinct, non-substitutable prodrugs.
 
@@ -1061,6 +1061,15 @@ async function ingestLiveDrug(db, seed) {
     ? JSON.stringify(seed.reference_brands)
     : null;
 
+  // Keep a stored generic name that names the same moieties as the incoming one: the seed list
+  // says "escitalopram oxalate" while discovery says "escitalopram", and each run used to
+  // overwrite the other. A genuinely different ingredient set still replaces it.
+  const storedRow = db.prepare('SELECT generic_name FROM drugs WHERE rxcui = ?').get(String(rxcui));
+  const stableGenericName = storedRow?.generic_name &&
+    JSON.stringify(parseExpectedIngredients(storedRow.generic_name)) === JSON.stringify(parseExpectedIngredients(genericName))
+    ? storedRow.generic_name
+    : genericName;
+
   db.prepare(`
     INSERT INTO drugs (
       rxcui, brand_name, generic_name, active_ingredient, dosage_form, strength, dosage_options, reference_brands, drug_type, updated_at
@@ -1077,8 +1086,8 @@ async function ingestLiveDrug(db, seed) {
   `).run(
     rxcui,
     brandName || null,
-    genericName,
-    genericName,
+    stableGenericName,
+    stableGenericName,
     resolveCanonicalDosageForm(rxConcept, seed.dosage_form),
     seed.strength || rxConcept?.strength || null,
     dosageOptionsJson,
@@ -1108,7 +1117,7 @@ async function ingestLiveDrug(db, seed) {
   const resolvedDosageForm = resolveCanonicalDosageForm(rxConcept, seed.dosage_form) || existing?.dosage_form || null;
   const nadacDrugCtx = {
     brand_name: brandName || null,
-    generic_name: genericName,
+    generic_name: stableGenericName,
     dosage_form: resolvedDosageForm,
     strength: existing?.strength || seed.strength || rxConcept?.strength || null,
     drug_type: drugType,

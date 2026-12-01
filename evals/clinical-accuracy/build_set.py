@@ -58,6 +58,7 @@ IDENTITY: dict[str, tuple[list[str], list[str]]] = {
     "Otezla": (["otezla"], []),
     "Trulicity": (["trulicity"], []),
     "Enbrel": (["enbrel"], []),
+    "Eliquis": (["eliquis"], []),
 }
 # Brand-only cases list no ingredients on purpose: semaglutide alone would let Wegovy stand
 # in for Ozempic, so only the named brand counts.
@@ -127,6 +128,10 @@ def build_cases() -> list[dict]:
         # - FDA Drugs@FDA BLA761042 (Erelzi, Sandoz, approved 2016-08-30; 0 finished commercial NDCs in OpenFDA NDC)
         # - FDA Drugs@FDA BLA761066 (Eticovo, Samsung Bioepis Co Ltd, approved 2019-04-25; 0 finished commercial NDCs in OpenFDA NDC)
         ("Enbrel", ["enbrel", "etanercept"]),
+        # FDA-approved small-molecule generics NOT yet sold in the U.S. (patent-blocked; pre-registered OpenFDA NDCs are not proof of sale):
+        # - FDA Drugs@FDA ANDA209898 (Regcon Holdings, approved 2020-09-11)
+        # - FDA Drugs@FDA ANDA209810 (Impax, approved 2025-02-14)
+        ("Eliquis", ["eliquis", "apixaban"]),
     ]
     for i, (query, expect_any) in enumerate(brand_only, start=1):
         cases.append({

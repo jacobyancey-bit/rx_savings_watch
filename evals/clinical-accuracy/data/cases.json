@@ -593,6 +593,21 @@
     "allow_live": false
   },
   {
+    "id": "B15",
+    "category": "brand_only",
+    "query": "Eliquis",
+    "expect_match_any": [
+      "eliquis",
+      "apixaban"
+    ],
+    "accept_brands": [
+      "eliquis"
+    ],
+    "require_ingredients": [],
+    "expect_generic_available": false,
+    "allow_live": false
+  },
+  {
     "id": "I01",
     "category": "generic_name_lookup",
     "query": "atorvastatin",

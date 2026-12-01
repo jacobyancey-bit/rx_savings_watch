@@ -1,16 +1,45 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'providers/cabinet_provider.dart';
 import 'screens/home_screen.dart';
 import 'services/subscription_service.dart';
 
+// ignore: unused_element
+SemanticsHandle? _webSemanticsHandle;
+
+/// 2px keyboard-focus outline for stock buttons. Returns null when not focused so each
+/// button keeps its normal border.
+WidgetStateProperty<BorderSide?> _focusSide(
+  Color color, {
+  BorderSide? otherwise,
+}) {
+  return WidgetStateProperty.resolveWith((states) {
+    if (states.contains(WidgetState.focused)) {
+      return BorderSide(
+        color: color,
+        width: 2,
+        strokeAlign: BorderSide.strokeAlignOutside,
+      );
+    }
+    return otherwise;
+  });
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // Plus Jakarta Sans is bundled in assets/google_fonts/. Never fetch fonts from Google at runtime:
   // that would send the user's IP to a third party the privacy policy doesn't list.
   GoogleFonts.config.allowRuntimeFetching = false;
+  if (kIsWeb) {
+    // Flutter web keeps its accessibility tree off until the user finds a hidden
+    // "Enable accessibility" button. Turn it on at start so screen readers, browser
+    // zoom tools and search crawlers can read the app. Never disposed on purpose.
+    _webSemanticsHandle = SemanticsBinding.instance.ensureSemantics();
+  }
   runApp(const RxSavingsWatchApp());
 }
 
@@ -46,7 +75,10 @@ class RxSavingsWatchApp extends StatelessWidget {
       child: Consumer<CabinetProvider>(
         builder: (context, cabinet, _) {
           return MaterialApp(
-            title: 'Rx Savings Watch',
+            // On web this becomes the browser tab title; keep it in sync with <title> in web/index.html.
+            title: kIsWeb
+                ? 'Medication tracker for caregivers | Rx Savings Watch'
+                : 'Rx Savings Watch',
             debugShowCheckedModeBanner: false,
             scrollBehavior: WebScrollBehavior(),
             builder: (context, child) {
@@ -170,6 +202,7 @@ class RxSavingsWatchApp extends StatelessWidget {
             return primary;
           }),
           foregroundColor: const WidgetStatePropertyAll(Colors.white),
+          side: _focusSide(ink),
           elevation: const WidgetStatePropertyAll(0),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
@@ -192,8 +225,9 @@ class RxSavingsWatchApp extends StatelessWidget {
             return surface;
           }),
           foregroundColor: const WidgetStatePropertyAll(ink),
-          side: const WidgetStatePropertyAll(
-            BorderSide(color: controlOutline, width: 1),
+          side: _focusSide(
+            primary,
+            otherwise: const BorderSide(color: controlOutline, width: 1),
           ),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
@@ -220,7 +254,13 @@ class RxSavingsWatchApp extends StatelessWidget {
             fontWeight: FontWeight.w600,
             letterSpacing: -0.1,
           ),
-        ),
+        ).copyWith(side: _focusSide(ink)),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(side: _focusSide(primary)),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(side: _focusSide(primary)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -239,13 +279,17 @@ class RxSavingsWatchApp extends StatelessWidget {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: primary, width: 1.5),
+          borderSide: const BorderSide(color: primary, width: 2),
         ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surface,
         selectedColor: const Color(0xFFECFDF5),
-        side: const BorderSide(color: outline, width: 1),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? const BorderSide(color: primary, width: 2)
+              : const BorderSide(color: outline, width: 1),
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         labelStyle: GoogleFonts.plusJakartaSans(
           fontSize: 13,
@@ -346,18 +390,41 @@ class RxSavingsWatchApp extends StatelessWidget {
             fontWeight: FontWeight.w600,
             letterSpacing: -0.1,
           ),
-        ),
+        ).copyWith(side: _focusSide(ink)),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: ink,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          side: const BorderSide(color: controlOutline, width: 1),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          textStyle: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.1,
-          ),
+        style:
+            OutlinedButton.styleFrom(
+              foregroundColor: ink,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              textStyle: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.1,
+              ),
+            ).copyWith(
+              side: _focusSide(
+                primary,
+                otherwise: const BorderSide(color: controlOutline, width: 1),
+              ),
+            ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ButtonStyle(side: _focusSide(ink)),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(side: _focusSide(primary)),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(side: _focusSide(primary)),
+      ),
+      chipTheme: ChipThemeData(
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? const BorderSide(color: primary, width: 2)
+              : const BorderSide(color: outline, width: 1),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -377,7 +444,7 @@ class RxSavingsWatchApp extends StatelessWidget {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: primary, width: 1.5),
+          borderSide: const BorderSide(color: primary, width: 2),
         ),
       ),
       dividerTheme: const DividerThemeData(

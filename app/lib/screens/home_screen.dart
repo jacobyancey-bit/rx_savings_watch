@@ -8,6 +8,7 @@ import '../services/web_push_service.dart';
 import '../widgets/add_supplement_sheet.dart';
 import '../widgets/cabinet_switcher_sheet.dart';
 import '../widgets/drug_card.dart';
+import '../widgets/focus_ring.dart';
 import '../widgets/home_footer_section.dart';
 import '../widgets/privacy_promise_sheet.dart';
 import '../widgets/refill_setup_sheet.dart';
@@ -27,13 +28,15 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _checkedIncomingTransfer = false;
-  int _desktopNavIndex = 0; // 0 = Cabinet, 1 = Search Catalog, 2 = Settings
+  int _navIndex = 0; // 0 = Cabinet, 1 = Search Catalog, 2 = Settings
   String? _pendingSearchQuery;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkIncomingTransferLink());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _checkIncomingTransferLink(),
+    );
   }
 
   Future<void> _checkIncomingTransferLink() async {
@@ -98,18 +101,25 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Could not import medications right now. Please try again.'),
+          content: Text(
+            'Could not import medications right now. Please try again.',
+          ),
         ),
       );
     }
   }
 
-  Future<void> _handleSyncPressed(BuildContext context, CabinetProvider cabinet) async {
+  Future<void> _handleSyncPressed(
+    BuildContext context,
+    CabinetProvider cabinet,
+  ) async {
     if (cabinet.cabinet.isEmpty) {
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Add a medication to your cabinet first to check for updates.'),
+          content: Text(
+            'Add a medication to your cabinet first to check for updates.',
+          ),
           duration: Duration(seconds: 2),
         ),
       );
@@ -121,14 +131,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final msg = cabinet.syncError != null
         ? 'Could not reach server. Showing cached data.'
         : cabinet.lastNewAlertsCount > 0
-            ? 'Found ${cabinet.lastNewAlertsCount} new medication update(s)!'
-            : 'Cabinet checked — all ${cabinet.cabinet.length} medication${cabinet.cabinet.length == 1 ? '' : 's'} up to date!';
+        ? 'Found ${cabinet.lastNewAlertsCount} new medication update(s)!'
+        : 'Cabinet checked — all ${cabinet.cabinet.length} medication${cabinet.cabinet.length == 1 ? '' : 's'} up to date!';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
     );
   }
 
-  Future<void> _handleTextScalePressed(BuildContext context, CabinetProvider cabinet) async {
+  Future<void> _handleTextScalePressed(
+    BuildContext context,
+    CabinetProvider cabinet,
+  ) async {
     await cabinet.cycleTextScale();
     if (context.mounted) {
       ScaffoldMessenger.of(context).clearSnackBars();
@@ -141,6 +154,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  static bool _isEmpty(CabinetProvider cabinet) =>
+      !cabinet.isLoading &&
+      cabinet.cabinet.isEmpty &&
+      cabinet.supplements.isEmpty;
+
   @override
   Widget build(BuildContext context) {
     final cabinet = context.watch<CabinetProvider>();
@@ -151,75 +169,148 @@ class _HomeScreenState extends State<HomeScreen> {
       return _buildDesktopShell(context, cabinet, theme);
     }
 
+    Widget mobileBody;
+    switch (_navIndex) {
+      case 1:
+        mobileBody = SearchScreen(
+          key: ValueKey('search_${_pendingSearchQuery ?? ''}'),
+          embedded: true,
+          initialQuery: _pendingSearchQuery,
+        );
+        break;
+      case 2:
+        mobileBody = const SettingsScreen(embedded: true);
+        break;
+      default:
+        mobileBody = _buildCabinetBody(
+          context,
+          cabinet,
+          theme,
+          isDesktop: false,
+        );
+    }
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.medication_liquid_outlined, color: Colors.teal),
-            SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                'Rx Savings Watch',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => _handleTextScalePressed(context, cabinet),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            child: Tooltip(
-              message: 'Change text size (${cabinet.textScaleLabel})',
-              child: const Text(
-                'Aa',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-            ),
+      appBar: _navIndex == 0
+          ? AppBar(
+              // On web the page header above the app already shows the name.
+              title: kIsWeb
+                  ? null
+                  : const Row(
+                      children: [
+                        Icon(
+                          Icons.medication_liquid_outlined,
+                          color: Colors.teal,
+                        ),
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Rx Savings Watch',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                    ),
+              actions: [
+                TextButton(
+                  onPressed: () => _handleTextScalePressed(context, cabinet),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: Tooltip(
+                    message: 'Change text size (${cabinet.textScaleLabel})',
+                    child: const Text(
+                      'Aa Text',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: cabinet.isSyncing
+                      ? null
+                      : () => _handleSyncPressed(context, cabinet),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  icon: cabinet.isSyncing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync, size: 18),
+                  label: const Text(
+                    'Updates',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+            )
+          : null,
+      body: mobileBody,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _navIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            if (index == 1 && _navIndex != 1) {
+              _pendingSearchQuery = null;
+            }
+            _navIndex = index;
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2),
+            label: 'Cabinet',
           ),
-          IconButton(
-            icon: cabinet.isSyncing
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.sync),
-            tooltip: 'Check for generic updates',
-            onPressed: cabinet.isSyncing ? null : () => _handleSyncPressed(context, cabinet),
+          NavigationDestination(
+            icon: Icon(Icons.search_outlined),
+            selectedIcon: Icon(Icons.search),
+            label: 'Search',
           ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Settings & Privacy',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
-              );
-            },
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: 'Settings',
           ),
         ],
       ),
-      body: _buildCabinetBody(context, cabinet, theme, isDesktop: false),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SearchScreen()),
-          );
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Add Medication'),
-      ),
+      floatingActionButton: _navIndex != 0 || _isEmpty(cabinet)
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () {
+                setState(() {
+                  _pendingSearchQuery = null;
+                  _navIndex = 1;
+                });
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Add medication'),
+            ),
     );
   }
 
-  Widget _buildDesktopShell(BuildContext context, CabinetProvider cabinet, ThemeData theme) {
+  Widget _buildDesktopShell(
+    BuildContext context,
+    CabinetProvider cabinet,
+    ThemeData theme,
+  ) {
     final isDark = theme.brightness == Brightness.dark;
-    final sidebarBg = isDark ? const Color(0xFF151E1D) : const Color(0xFFFAFCFC);
+    final sidebarBg = isDark
+        ? const Color(0xFF151E1D)
+        : const Color(0xFFFAFCFC);
     final borderColor = theme.colorScheme.outlineVariant.withValues(alpha: 0.6);
 
     Widget buildNavItem({
@@ -229,58 +320,77 @@ class _HomeScreenState extends State<HomeScreen> {
       required int index,
       String? badge,
     }) {
-      final selected = _desktopNavIndex == index;
+      final selected = _navIndex == index;
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-        child: Material(
-          color: selected
-              ? theme.colorScheme.primaryContainer.withValues(alpha: isDark ? 0.45 : 0.75)
-              : Colors.transparent,
+        child: FocusRing(
           borderRadius: BorderRadius.circular(12),
-          child: InkWell(
+          child: Material(
+            color: selected
+                ? theme.colorScheme.primaryContainer.withValues(
+                    alpha: isDark ? 0.45 : 0.75,
+                  )
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() => _desktopNavIndex = index),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              child: Row(
-                children: [
-                  Icon(
-                    selected ? selectedIcon : icon,
-                    size: 20,
-                    color: selected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-                        color: selected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                      ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => setState(() => _navIndex = index),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      selected ? selectedIcon : icon,
+                      size: 20,
+                      color: selected
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
                     ),
-                  ),
-                  if (badge != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
                       child: Text(
-                        badge,
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: selected ? Colors.white : theme.colorScheme.onSurfaceVariant,
+                          fontSize: 14,
+                          fontWeight: selected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          color: selected
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurface,
                         ),
                       ),
                     ),
-                ],
+                    if (badge != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          badge,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: selected
+                                ? Colors.white
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -289,7 +399,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     Widget activePane;
-    switch (_desktopNavIndex) {
+    switch (_navIndex) {
       case 1:
         activePane = SearchScreen(
           key: ValueKey('search_${_pendingSearchQuery ?? ''}'),
@@ -301,61 +411,81 @@ class _HomeScreenState extends State<HomeScreen> {
         activePane = const SettingsScreen(embedded: true);
         break;
       default:
-        activePane = _buildCabinetBody(context, cabinet, theme, isDesktop: true);
+        activePane = _buildCabinetBody(
+          context,
+          cabinet,
+          theme,
+          isDesktop: true,
+        );
     }
 
     return Scaffold(
       body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Persistent Left Navigation Sidebar
+          // Persistent Left Navigation Sidebar (fills full height, pinned to top)
           Container(
             width: 268,
+            height: double.infinity,
             decoration: BoxDecoration(
               color: sidebarBg,
               border: Border(right: BorderSide(color: borderColor)),
             ),
             child: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Brand Header
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 20, 16, 14),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.teal.shade700,
-                            borderRadius: BorderRadius.circular(10),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  // Brand header (native desktop only; on web the page header already shows it)
+                  if (!kIsWeb) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 20, 16, 14),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.teal.shade700,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.medication_liquid_outlined,
+                              color: Colors.white,
+                              size: 22,
+                            ),
                           ),
-                          child: const Icon(Icons.medication_liquid_outlined, color: Colors.white, size: 22),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Rx Savings Watch',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                              ),
-                              Text(
-                                'Public FDA Data • No Account',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: theme.colorScheme.onSurfaceVariant,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Rx Savings Watch',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                  ),
                                 ),
-                              ),
-                            ],
+                                Text(
+                                  'Public FDA Data • No Account',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const Divider(height: 1),
+                    const Divider(height: 1),
+                  ],
                   const SizedBox(height: 10),
 
                   // Primary Navigation
@@ -399,8 +529,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         TextButton.icon(
                           onPressed: () => CabinetSwitcherSheet.show(context),
-                          icon: const Icon(Icons.add, size: 15),
-                          label: const Text('Manage', style: TextStyle(fontSize: 12)),
+                          icon: const Icon(Icons.tune_outlined, size: 15),
+                          label: const Text(
+                            'Manage',
+                            style: TextStyle(fontSize: 12),
+                          ),
                           style: TextButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -409,58 +542,71 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Column(
                       children: [
                         for (final c in cabinet.cabinets)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
-                            child: Material(
-                              color: c.id == cabinet.activeCabinetId && _desktopNavIndex == 0
-                                  ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.7)
-                                  : Colors.transparent,
+                            child: FocusRing(
                               borderRadius: BorderRadius.circular(10),
-                              child: InkWell(
+                              child: Material(
+                                color:
+                                    c.id == cabinet.activeCabinetId &&
+                                        _navIndex == 0
+                                    ? theme.colorScheme.surfaceContainerHighest
+                                          .withValues(alpha: 0.7)
+                                    : Colors.transparent,
                                 borderRadius: BorderRadius.circular(10),
-                                onTap: () {
-                                  cabinet.switchCabinet(c.id);
-                                  setState(() => _desktopNavIndex = 0);
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 10,
-                                        height: 10,
-                                        decoration: BoxDecoration(
-                                          color: Color(c.colorValue),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          c.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: c.id == cabinet.activeCabinetId
-                                                ? FontWeight.w600
-                                                : FontWeight.normal,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () {
+                                    cabinet.switchCabinet(c.id);
+                                    setState(() => _navIndex = 0);
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 9,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 10,
+                                          height: 10,
+                                          decoration: BoxDecoration(
+                                            color: Color(c.colorValue),
+                                            shape: BoxShape.circle,
                                           ),
                                         ),
-                                      ),
-                                      Text(
-                                        '${c.drugs.length}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: theme.colorScheme.onSurfaceVariant,
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            c.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight:
+                                                  c.id ==
+                                                      cabinet.activeCabinetId
+                                                  ? FontWeight.w600
+                                                  : FontWeight.normal,
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                        Text(
+                                          '${c.drugs.length}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -470,427 +616,528 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
 
+                  const SizedBox(height: 8),
                   const Divider(height: 1),
-                  // Quick Tools Footer in Sidebar
+                  // Quick Tools grouped right below Cabinets (no empty gap below)
                   Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        FilledButton.tonalIcon(
+                        OutlinedButton.icon(
                           onPressed: () => AddSupplementSheet.show(context),
                           icon: const Icon(Icons.spa_outlined, size: 17),
-                          label: const Text('Add OTC / Supplement'),
+                          label: const Text('Add OTC / supplement'),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: () => TransferCabinetSheet.show(context),
+                          icon: const Icon(Icons.devices_outlined, size: 16),
+                          label: const Text('Move to another device'),
                         ),
                         const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: () => TransferCabinetSheet.show(context),
-                                icon: const Icon(Icons.devices_outlined, size: 16),
-                                label: const Text('Transfer', style: TextStyle(fontSize: 12.5)),
+                                onPressed: cabinet.isSyncing
+                                    ? null
+                                    : () => _handleSyncPressed(context, cabinet),
+                                icon: cabinet.isSyncing
+                                    ? const SizedBox(
+                                        width: 15,
+                                        height: 15,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.sync, size: 16),
+                                label: const Text(
+                                  'Updates',
+                                  style: TextStyle(fontSize: 12.5),
+                                ),
                                 style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 10,
+                                  ),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 6),
-                            IconButton.outlined(
-                              tooltip: 'Check for generic updates',
-                              onPressed: cabinet.isSyncing ? null : () => _handleSyncPressed(context, cabinet),
-                              icon: cabinet.isSyncing
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.sync, size: 18),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton.outlined(
-                              tooltip: 'Text size (${cabinet.textScaleLabel})',
-                              onPressed: () => _handleTextScalePressed(context, cabinet),
-                              icon: const Text('Aa', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () =>
+                                    _handleTextScalePressed(context, cabinet),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 10,
+                                  ),
+                                ),
+                                child: Tooltip(
+                                  message:
+                                      'Text size (${cabinet.textScaleLabel})',
+                                  child: const Text(
+                                    'Aa Text',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        // Subtle B2B Partnership CTA card for visiting pharmacies & clinics
-                        Material(
-                          color: isDark
-                              ? Colors.teal.withValues(alpha: 0.14)
-                              : Colors.teal.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            onTap: () => ExternalNavService.openUrl(
-                              'https://rx.dangling-dice-studios.com/partners',
-                              sameTab: true,
-                            ),
+                        // B2B partner promo: web only (keeps the Play build clear of external
+                        // payment flows, same as the footer link) and only after the user has
+                        // added something, so it doesn't compete with "Add medication".
+                        if (kIsWeb && cabinet.cabinet.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          FocusRing(
                             borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isDark ? Colors.teal.shade700 : Colors.teal.shade200,
+                            child: Material(
+                              color: isDark
+                                  ? Colors.teal.withValues(alpha: 0.14)
+                                  : Colors.teal.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                              child: InkWell(
+                                onTap: () => ExternalNavService.openUrl(
+                                  'https://rx.dangling-dice-studios.com/partners',
+                                  sameTab: true,
                                 ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.storefront_outlined,
-                                    size: 18,
-                                    color: isDark ? Colors.teal.shade200 : Colors.teal.shade800,
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
                                   ),
-                                  const SizedBox(width: 9),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Pharmacies & Clinics',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.bold,
-                                            color: isDark ? Colors.teal.shade100 : Colors.teal.shade900,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Partner with us • 60-day pilot',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: theme.colorScheme.onSurfaceVariant,
-                                          ),
-                                        ),
-                                      ],
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? Colors.teal.shade700
+                                          : Colors.teal.shade200,
                                     ),
                                   ),
-                                  Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 15,
-                                    color: isDark ? Colors.teal.shade200 : Colors.teal.shade700,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.storefront_outlined,
+                                        size: 18,
+                                        color: isDark
+                                            ? Colors.teal.shade200
+                                            : Colors.teal.shade800,
+                                      ),
+                                      const SizedBox(width: 9),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Pharmacies & Clinics',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: isDark
+                                                    ? Colors.teal.shade100
+                                                    : Colors.teal.shade900,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Partner with us • 60-day pilot',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 15,
+                                        color: isDark
+                                            ? Colors.teal.shade200
+                                            : Colors.teal.shade700,
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
                 ],
               ),
+              ),
+              ),
             ),
           ),
 
           // Full-Width Main Content Canvas
-          Expanded(
-            child: activePane,
-          ),
+          Expanded(child: activePane),
         ],
       ),
     );
   }
 
-  Widget _buildCabinetBody(BuildContext context, CabinetProvider cabinet, ThemeData theme, {required bool isDesktop}) {
+  Widget _buildCabinetBody(
+    BuildContext context,
+    CabinetProvider cabinet,
+    ThemeData theme, {
+    required bool isDesktop,
+  }) {
     if (cabinet.isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
+    final inlineFooter = !isDesktop && !kIsWeb;
     final scrollableContent = RefreshIndicator(
-              onRefresh: () => cabinet.syncCabinet(),
-              child: CustomScrollView(
-                slivers: [
-                  if (isDesktop)
-                    // Clean desktop page header + 4 accurate KPI cards (with smart fallback)
-                    SliverToBoxAdapter(
-                      child: _buildDesktopHeader(context, cabinet, theme),
-                    )
-                  else ...[
-                    // Overview stats hero banner (mobile)
-                    SliverToBoxAdapter(
-                      child: _buildHeroBanner(context, cabinet),
-                    ),
+      onRefresh: () => cabinet.syncCabinet(),
+      child: CustomScrollView(
+        slivers: [
+          if (isDesktop)
+            // Clean desktop page header + 4 accurate KPI cards (with smart fallback)
+            SliverToBoxAdapter(
+              child: _buildDesktopHeader(context, cabinet, theme),
+            )
+          else ...[
+            // Overview stats banner (mobile), hidden until there is something to count
+            if (!_isEmpty(cabinet))
+              SliverToBoxAdapter(child: _buildHeroBanner(context, cabinet)),
 
-                    // Persistent "No Account Needed" privacy trust indicator (mobile)
-                    const SliverToBoxAdapter(
-                      child: PrivacyTrustBanner(),
+            // Persistent "No Account Needed" privacy trust indicator (native mobile only;
+            // on mobile web the hero right above the app already states "No account needed").
+            if (!kIsWeb) const SliverToBoxAdapter(child: PrivacyTrustBanner()),
+          ],
+
+          // Graceful Offline Mode Banner
+          if (cabinet.syncError != null)
+            SliverToBoxAdapter(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber.shade300),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.cloud_off_outlined,
+                      color: Colors.amber.shade800,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Offline Mode — Displaying cached verification data. Pull to refresh when connection is restored.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.amber.shade900,
+                        ),
+                      ),
                     ),
                   ],
+                ),
+              ),
+            ),
 
-                  // Graceful Offline Mode Banner
-                  if (cabinet.syncError != null)
-                    SliverToBoxAdapter(
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.shade50,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: Colors.amber.shade300),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.cloud_off_outlined, color: Colors.amber.shade800, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Offline Mode — Displaying cached verification data. Pull to refresh when connection is restored.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.amber.shade900,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  // Cabinet items header (mobile only — desktop already shows title & sidebar switcher)
-                  if (!isDesktop)
-                    SliverToBoxAdapter(
+          // Cabinet items header (mobile only — desktop already shows title & sidebar switcher)
+          if (!isDesktop)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      onTap: () => CabinetSwitcherSheet.show(context),
+                      borderRadius: BorderRadius.circular(10),
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: InkWell(
-                                onTap: () => CabinetSwitcherSheet.show(context),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (cabinet.hasMultipleCabinets || !cabinet.activeCabinet.isDefault) ...[
-                                            Container(
-                                              width: 10,
-                                              height: 10,
-                                              margin: const EdgeInsets.only(right: 7),
-                                              decoration: BoxDecoration(
-                                                color: Color(cabinet.activeCabinet.colorValue),
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                          ],
-                                          Flexible(
-                                            child: Text(
-                                              '${cabinet.activeCabinet.headerTitle} (${cabinet.cabinet.length})',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.titleMedium?.copyWith(
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 2),
-                                          Icon(
-                                            Icons.keyboard_arrow_down_rounded,
-                                            size: 20,
-                                            color: theme.colorScheme.onSurfaceVariant,
-                                          ),
-                                        ],
-                                      ),
-                                      if (cabinet.lastChecked != null)
-                                        Text(
-                                          'Updated: ${cabinet.lastChecked!.split('T')[0]}',
-                                          style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: () => TransferCabinetSheet.show(context),
-                              icon: const Icon(Icons.devices_outlined, size: 18),
-                              label: const Text('Transfer'),
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(0, 44),
-                              ),
-                            ),
-                          ],
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 4,
+                          horizontal: 2,
                         ),
-                      ),
-                    ),
-
-                  // Refill-Due → Compare Prices Action Banner (high-intent point-of-fill CTA)
-                  if (cabinet.refillsDueCount > 0 && cabinet.nextRefillDue != null)
-                    SliverToBoxAdapter(
-                      child: _buildRefillDueBanner(context, cabinet, theme, isDesktop: isDesktop),
-                    ),
-
-                  // Empty State or Prescription + OTC/Supplement Lists
-                  if (cabinet.cabinet.isEmpty && cabinet.supplements.isEmpty)
-                    SliverToBoxAdapter(
-                      child: _buildEmptyState(context),
-                    )
-                  else ...[
-                    if (cabinet.cabinet.isNotEmpty)
-                      ...() {
-                        final useTwoColumns = isDesktop && MediaQuery.sizeOf(context).width >= 1100;
-
-                        Widget buildCard(int index) {
-                          final drug = cabinet.cabinet[index];
-                          return DrugCard(
-                            drug: drug,
-                            reminder: cabinet.reminderFor(drug.rxcui),
-                            onReminderTap: () => ReminderSheet.show(context, drug),
-                            onToggleTaken: () => cabinet.toggleTakenToday(drug.rxcui),
-                            refill: cabinet.refillFor(drug.rxcui),
-                            onRefillTap: () => RefillSetupSheet.show(context, drug),
-                            onMarkRefilled: () async {
-                              await cabinet.markRefilledToday(drug.rxcui);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('${drug.displayName} marked refilled today'),
-                                    duration: const Duration(seconds: 2),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (cabinet.hasMultipleCabinets ||
+                                !cabinet.activeCabinet.isDefault) ...[
+                              Container(
+                                width: 10,
+                                height: 10,
+                                margin: const EdgeInsets.only(right: 7),
+                                decoration: BoxDecoration(
+                                  color: Color(
+                                    cabinet.activeCabinet.colorValue,
                                   ),
-                                );
-                              }
-                            },
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => DrugDetailScreen(drug: drug),
-                                ),
-                              );
-                            },
-                            onRemove: () {
-                              cabinet.removeDrug(drug.rxcui);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Removed ${drug.displayName}'),
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
-                            },
-                          );
-                        }
-
-                        if (!useTwoColumns) {
-                          return <Widget>[
-                            SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) => buildCard(index),
-                                childCount: cabinet.cabinet.length,
-                              ),
-                            ),
-                          ];
-                        }
-
-                        final rowCount = (cabinet.cabinet.length / 2).ceil();
-                        return <Widget>[
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, rowIndex) {
-                                  final leftIdx = rowIndex * 2;
-                                  final rightIdx = leftIdx + 1;
-                                  return Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(child: buildCard(leftIdx)),
-                                      Expanded(
-                                        child: rightIdx < cabinet.cabinet.length
-                                            ? buildCard(rightIdx)
-                                            : const SizedBox.shrink(),
-                                      ),
-                                    ],
-                                  );
-                                },
-                                childCount: rowCount,
-                              ),
-                            ),
-                          ),
-                        ];
-                      }(),
-
-                    // Clean, separated OTC & Supplements section (hidden until used)
-                    if (cabinet.supplements.isNotEmpty) ...[
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 18, 12, 6),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.spa_outlined, size: 18, color: Colors.teal.shade700),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'OTC & Supplements (${cabinet.supplements.length})',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              TextButton.icon(
-                                onPressed: () => AddSupplementSheet.show(context),
-                                icon: const Icon(Icons.add, size: 16),
-                                label: const Text('Add'),
-                                style: TextButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
                             ],
-                          ),
+                            Flexible(
+                              child: Text(
+                                '${cabinet.activeCabinet.headerTitle} (${cabinet.cabinet.length})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ],
                         ),
                       ),
-                      SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final supp = cabinet.supplements[index];
-                            return SupplementCard(
-                              supplement: supp,
-                              reminder: cabinet.reminderFor(supp.id),
-                              onReminderTap: () => ReminderSheet.show(
-                                context,
-                                supp.toReminderDrug(),
-                                dosage: supp.dosage,
+                    ),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Tooltip(
+                          message: 'Move to another device',
+                          child: TextButton.icon(
+                            onPressed: () => TransferCabinetSheet.show(context),
+                            icon: const Icon(Icons.devices_outlined, size: 17),
+                            label: const Text('Move device'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
                               ),
-                              onToggleTaken: () => cabinet.toggleTakenToday(supp.id),
-                              onRemove: () {
-                                cabinet.removeSupplement(supp.id);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Removed ${supp.name}'),
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                          childCount: cabinet.supplements.length,
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                          ),
+                        ),
+                        if (cabinet.lastChecked != null)
+                          Text(
+                            'Updated: ${cabinet.lastChecked!.split('T')[0]}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Refill-Due → Compare Prices Action Banner (high-intent point-of-fill CTA)
+          if (cabinet.refillsDueCount > 0 && cabinet.nextRefillDue != null)
+            SliverToBoxAdapter(
+              child: _buildRefillDueBanner(
+                context,
+                cabinet,
+                theme,
+                isDesktop: isDesktop,
+              ),
+            ),
+
+          // Empty State or Prescription + OTC/Supplement Lists
+          if (cabinet.cabinet.isEmpty && cabinet.supplements.isEmpty)
+            // Keep the empty state and primary "Add medication" button right under the
+            // cabinet heading on both desktop and mobile (no empty vertical void above it).
+            SliverToBoxAdapter(
+              child: _buildEmptyState(context, isDesktop: isDesktop),
+            )
+          else ...[
+            if (cabinet.cabinet.isNotEmpty)
+              ...() {
+                final useTwoColumns =
+                    isDesktop && MediaQuery.sizeOf(context).width >= 1100;
+
+                Widget buildCard(int index) {
+                  final drug = cabinet.cabinet[index];
+                  return DrugCard(
+                    drug: drug,
+                    reminder: cabinet.reminderFor(drug.rxcui),
+                    onReminderTap: () => ReminderSheet.show(context, drug),
+                    onToggleTaken: () => cabinet.toggleTakenToday(drug.rxcui),
+                    refill: cabinet.refillFor(drug.rxcui),
+                    onRefillTap: () => RefillSetupSheet.show(context, drug),
+                    onMarkRefilled: () async {
+                      await cabinet.markRefilledToday(drug.rxcui);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              '${drug.displayName} marked refilled today',
+                            ),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    },
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => DrugDetailScreen(drug: drug),
+                        ),
+                      );
+                    },
+                    onRemove: () {
+                      cabinet.removeDrug(drug.rxcui);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Removed ${drug.displayName}'),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  );
+                }
+
+                if (!useTwoColumns) {
+                  return <Widget>[
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => buildCard(index),
+                        childCount: cabinet.cabinet.length,
+                      ),
+                    ),
+                  ];
+                }
+
+                final rowCount = (cabinet.cabinet.length / 2).ceil();
+                return <Widget>[
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate((context, rowIndex) {
+                        final leftIdx = rowIndex * 2;
+                        final rightIdx = leftIdx + 1;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: buildCard(leftIdx)),
+                            Expanded(
+                              child: rightIdx < cabinet.cabinet.length
+                                  ? buildCard(rightIdx)
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        );
+                      }, childCount: rowCount),
+                    ),
+                  ),
+                ];
+              }(),
+
+            // Phone: way in to OTC & supplements before the section exists (desktop uses the sidebar).
+            if (!isDesktop && cabinet.supplements.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => AddSupplementSheet.show(context),
+                      icon: const Icon(Icons.spa_outlined, size: 18),
+                      label: const Text('Add OTC / supplement'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Clean, separated OTC & Supplements section (hidden until used)
+            if (cabinet.supplements.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 18, 12, 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.spa_outlined,
+                            size: 18,
+                            color: Colors.teal.shade700,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'OTC & Supplements (${cabinet.supplements.length})',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () => AddSupplementSheet.show(context),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
                         ),
                       ),
                     ],
-                  ],
-
-                  // FAQs, Contact Info & Important Disclaimers (inline on mobile; pinned to bottom on desktop)
-                  if (!isDesktop)
-                    const SliverToBoxAdapter(
-                      child: HomeFooterSection(),
-                    )
-                  else
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: 24),
-                    ),
-                ],
+                  ),
+                ),
               ),
-            );
+              SliverList(
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final supp = cabinet.supplements[index];
+                  return SupplementCard(
+                    supplement: supp,
+                    reminder: cabinet.reminderFor(supp.id),
+                    onReminderTap: () => ReminderSheet.show(
+                      context,
+                      supp.toReminderDrug(),
+                      dosage: supp.dosage,
+                    ),
+                    onToggleTaken: () => cabinet.toggleTakenToday(supp.id),
+                    onRemove: () {
+                      cabinet.removeSupplement(supp.id);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Removed ${supp.name}'),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  );
+                }, childCount: cabinet.supplements.length),
+              ),
+            ],
+          ],
 
-    if (isDesktop) {
+          // FAQs, contact & disclaimers: inline on native mobile, pinned on native desktop.
+          // On web they live in the plain-HTML page footer (real links crawlers can follow).
+          if (inlineFooter)
+            const SliverToBoxAdapter(child: HomeFooterSection())
+          else if (!_isEmpty(cabinet))
+            SliverToBoxAdapter(
+              // Leaves room for the floating "Add medication" button on mobile web.
+              child: SizedBox(height: isDesktop ? 24 : 92),
+            ),
+        ],
+      ),
+    );
+
+    if (isDesktop && !kIsWeb) {
       return Column(
         children: [
           Expanded(child: scrollableContent),
@@ -902,7 +1149,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return scrollableContent;
   }
 
-  Widget _buildDesktopHeader(BuildContext context, CabinetProvider cabinet, ThemeData theme) {
+  Widget _buildDesktopHeader(
+    BuildContext context,
+    CabinetProvider cabinet,
+    ThemeData theme,
+  ) {
     final isDark = theme.brightness == Brightness.dark;
     final borderColor = theme.colorScheme.outlineVariant.withValues(alpha: 0.7);
     final cardBg = isDark ? const Color(0xFF1A2423) : Colors.white;
@@ -936,9 +1187,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final totalRem = cabinet.enabledRemindersCount;
       fourthLabel = "TODAY'S DOSES";
       fourthValue = '$taken of $totalRem';
-      fourthSub = taken == totalRem ? 'All scheduled doses taken' : 'Doses marked taken today';
+      fourthSub = taken == totalRem
+          ? 'All scheduled doses taken'
+          : 'Doses marked taken today';
       fourthIcon = Icons.check_circle_outline_rounded;
-      fourthAccent = taken == totalRem ? Colors.green.shade600 : Colors.teal.shade600;
+      fourthAccent = taken == totalRem
+          ? Colors.green.shade600
+          : Colors.teal.shade600;
     } else {
       fourthLabel = 'EST. GENERIC GAP';
       fourthValue = cabinet.maxSavingsAvailable > 0
@@ -1077,7 +1332,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Row(
                       children: [
-                        if (cabinet.hasMultipleCabinets || !cabinet.activeCabinet.isDefault) ...[
+                        if (cabinet.hasMultipleCabinets ||
+                            !cabinet.activeCabinet.isDefault) ...[
                           Container(
                             width: 12,
                             height: 12,
@@ -1106,27 +1362,30 @@ class _HomeScreenState extends State<HomeScreen> {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        InkWell(
-                          onTap: () => PrivacyPromiseSheet.show(context),
+                        FocusRing(
                           borderRadius: BorderRadius.circular(12),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.verified_user_outlined,
-                                size: 14,
-                                color: Colors.teal.shade600,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Stored locally • No ad tracking',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.teal.shade700,
+                          child: InkWell(
+                            onTap: () => PrivacyPromiseSheet.show(context),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.verified_user_outlined,
+                                  size: 14,
+                                  color: theme.colorScheme.primary,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Stored locally on this device • No ad networks',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         if (cabinet.lastChecked != null)
@@ -1142,62 +1401,69 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: 16),
-              FilledButton.icon(
-                onPressed: () => setState(() => _desktopNavIndex = 1),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add Medication'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              // While the cabinet is empty, the empty state below carries the one main action.
+              if (!_isEmpty(cabinet)) ...[
+                const SizedBox(width: 16),
+                FilledButton.icon(
+                  onPressed: () => setState(() => _navIndex = 1),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add medication'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 14,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
 
-          const SizedBox(height: 18),
-
-          // 4-card honest KPI strip
-          Row(
-            children: [
-              buildKpiCard(
-                label: 'WATCHED MEDS',
-                value: '$totalRx Rx',
-                sublabel: totalOtc > 0
-                    ? '+ $totalOtc OTC / supplement'
-                    : 'In this cabinet',
-                icon: Icons.medication_outlined,
-                accent: theme.colorScheme.primary,
-              ),
-              const SizedBox(width: 12),
-              buildKpiCard(
-                label: 'GENERICS AVAILABLE',
-                value: totalRx == 0 ? '0' : '$genericCount of $totalRx',
-                sublabel: brandOnlyCount > 0
-                    ? '$brandOnlyCount brand-only watch'
-                    : 'FDA commercial generics',
-                icon: Icons.check_circle_outline,
-                accent: Colors.green.shade700,
-              ),
-              const SizedBox(width: 12),
-              buildKpiCard(
-                label: 'REFILLS DUE',
-                value: refillValue,
-                sublabel: refillSub,
-                icon: refillIcon,
-                accent: refillAccent,
-                highlight: refillsDue > 0,
-              ),
-              const SizedBox(width: 12),
-              buildKpiCard(
-                label: fourthLabel,
-                value: fourthValue,
-                sublabel: fourthSub,
-                icon: fourthIcon,
-                accent: fourthAccent,
-                highlight: cabinet.shortageCount > 0,
-              ),
-            ],
-          ),
+          // 4-card KPI strip, hidden until there is at least one item ("0 Rx", "Not Set" is noise)
+          if (!_isEmpty(cabinet)) ...[
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                buildKpiCard(
+                  label: 'WATCHED MEDS',
+                  value: '$totalRx Rx',
+                  sublabel: totalOtc > 0
+                      ? '+ $totalOtc OTC / supplement'
+                      : 'In this cabinet',
+                  icon: Icons.medication_outlined,
+                  accent: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 12),
+                buildKpiCard(
+                  label: 'GENERICS AVAILABLE',
+                  value: totalRx == 0 ? '0' : '$genericCount of $totalRx',
+                  sublabel: brandOnlyCount > 0
+                      ? '$brandOnlyCount brand-only watch'
+                      : 'FDA commercial generics',
+                  icon: Icons.check_circle_outline,
+                  accent: Colors.green.shade700,
+                ),
+                const SizedBox(width: 12),
+                buildKpiCard(
+                  label: 'REFILLS DUE',
+                  value: refillValue,
+                  sublabel: refillSub,
+                  icon: refillIcon,
+                  accent: refillAccent,
+                  highlight: refillsDue > 0,
+                ),
+                const SizedBox(width: 12),
+                buildKpiCard(
+                  label: fourthLabel,
+                  value: fourthValue,
+                  sublabel: fourthSub,
+                  icon: fourthIcon,
+                  accent: fourthAccent,
+                  highlight: cabinet.shortageCount > 0,
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1238,10 +1504,33 @@ class _HomeScreenState extends State<HomeScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildStatItem('Watched', '${cabinet.cabinet.length}', Icons.medication),
-              _buildStatItem('Launched', '${cabinet.genericLaunchedCount}', Icons.rocket_launch, color: Colors.greenAccent),
-              _buildStatItem('Max Savings', cabinet.maxSavingsAvailable > 0 ? '~${cabinet.maxSavingsAvailable.toStringAsFixed(0)}%' : 'N/A', Icons.savings, color: Colors.amberAccent),
-              _buildStatItem('Shortages', '${cabinet.shortageCount}', Icons.warning_amber, color: cabinet.shortageCount > 0 ? Colors.orangeAccent : Colors.white70),
+              _buildStatItem(
+                'Watched',
+                '${cabinet.cabinet.length}',
+                Icons.medication,
+              ),
+              _buildStatItem(
+                'Launched',
+                '${cabinet.genericLaunchedCount}',
+                Icons.rocket_launch,
+                color: Colors.greenAccent,
+              ),
+              _buildStatItem(
+                'Max Savings',
+                cabinet.maxSavingsAvailable > 0
+                    ? '~${cabinet.maxSavingsAvailable.toStringAsFixed(0)}%'
+                    : 'N/A',
+                Icons.savings,
+                color: Colors.amberAccent,
+              ),
+              _buildStatItem(
+                'Shortages',
+                '${cabinet.shortageCount}',
+                Icons.warning_amber,
+                color: cabinet.shortageCount > 0
+                    ? Colors.orangeAccent
+                    : Colors.white70,
+              ),
             ],
           ),
         ],
@@ -1249,7 +1538,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildStatItem(String label, String value, IconData icon, {Color? color}) {
+  Widget _buildStatItem(
+    String label,
+    String value,
+    IconData icon, {
+    Color? color,
+  }) {
     return Column(
       children: [
         Icon(icon, size: 20, color: color ?? Colors.white),
@@ -1278,18 +1572,29 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     final next = cabinet.nextRefillDue!;
     final isDark = theme.brightness == Brightness.dark;
-    final matchingDrug = cabinet.cabinet.where((d) => d.rxcui == next.rxcui).toList();
+    final matchingDrug = cabinet.cabinet
+        .where((d) => d.rxcui == next.rxcui)
+        .toList();
     final extraCount = cabinet.refillsDueCount - 1;
     final extraText = extraCount > 0 ? ' (+$extraCount more due)' : '';
 
     return Container(
-      margin: EdgeInsets.fromLTRB(isDesktop ? 24 : 16, 4, isDesktop ? 24 : 16, 12),
+      margin: EdgeInsets.fromLTRB(
+        isDesktop ? 24 : 16,
+        4,
+        isDesktop ? 24 : 16,
+        12,
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: isDark ? Colors.amber.withValues(alpha: 0.16) : Colors.amber.shade50,
+        color: isDark
+            ? Colors.amber.withValues(alpha: 0.16)
+            : Colors.amber.shade50,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? Colors.amber.shade400.withValues(alpha: 0.5) : Colors.amber.shade400,
+          color: isDark
+              ? Colors.amber.shade400.withValues(alpha: 0.5)
+              : Colors.amber.shade400,
         ),
       ),
       child: Wrap(
@@ -1316,7 +1621,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
-                        color: isDark ? Colors.amber.shade100 : Colors.amber.shade900,
+                        color: isDark
+                            ? Colors.amber.shade100
+                            : Colors.amber.shade900,
                       ),
                     ),
                     Text(
@@ -1342,7 +1649,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => DrugDetailScreen(drug: matchingDrug.first),
+                        builder: (_) =>
+                            DrugDetailScreen(drug: matchingDrug.first),
                       ),
                     );
                   },
@@ -1371,56 +1679,78 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context) {
+  Widget _buildEmptyState(BuildContext context, {required bool isDesktop}) {
     void openSearch([String? preset]) {
-      if (MediaQuery.sizeOf(context).width >= 960) {
-        setState(() {
-          _pendingSearchQuery = preset;
-          _desktopNavIndex = 1;
-        });
-      } else {
-        Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => SearchScreen(initialQuery: preset)),
-        );
-      }
+      setState(() {
+        _pendingSearchQuery = preset;
+        _navIndex = 1;
+      });
     }
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final content = Padding(
+      padding: isDesktop
+          ? const EdgeInsets.fromLTRB(24, 8, 24, 32)
+          : const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: isDesktop ? 520 : 460),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: isDesktop
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
           children: [
-            Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey.shade400),
-            const SizedBox(height: 16),
-            const Text(
-              'Your Cabinet is Empty',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            if (!isDesktop) ...[
+              Icon(Icons.inventory_2_outlined, size: 48, color: muted),
+              const SizedBox(height: 12),
+            ],
+            Semantics(
+              header: true,
+              child: const Text(
+                'Your cabinet is empty',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
             ),
             const SizedBox(height: 8),
+            // Same promise as the page hero: caregiver tracking + generic savings.
             Text(
-              'Add your prescriptions to watch for FDA-approved generics, compare cash & coupon prices, and track refills.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              'Add the medications you manage, for yourself or someone you care for. '
+              'Set dose reminders, track refills, compare cash prices, and get an alert when a generic reaches pharmacies.',
+              textAlign: isDesktop ? TextAlign.left : TextAlign.center,
+              style: TextStyle(fontSize: 14, color: muted, height: 1.5),
             ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () => openSearch(),
-              icon: const Icon(Icons.add),
-              label: const Text('Add Your First Medication'),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: isDesktop ? 240 : double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => openSearch(),
+                icon: const Icon(Icons.add),
+                label: const Text('Add medication'),
+                style: FilledButton.styleFrom(
+                  minimumSize: Size(isDesktop ? 240 : double.infinity, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             Text(
               'Or try a popular prescription:',
-              style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 13, color: muted),
             ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              alignment: WrapAlignment.center,
+              alignment: isDesktop ? WrapAlignment.start : WrapAlignment.center,
               children: [
-                for (final sample in const ['Lipitor', 'Eliquis', 'Metformin', 'Ozempic'])
+                for (final sample in const [
+                  'Lipitor',
+                  'Eliquis',
+                  'Metformin',
+                  'Ozempic',
+                ])
                   ActionChip(
                     avatar: const Icon(Icons.search, size: 16),
                     label: Text(sample),
@@ -1428,9 +1758,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
               ],
             ),
+            // Desktop has this in the sidebar; the phone Cabinet tab had no entry point.
+            if (!isDesktop) ...[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => AddSupplementSheet.show(context),
+                icon: const Icon(Icons.spa_outlined, size: 18),
+                label: const Text('Add OTC / supplement'),
+                style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              ),
+            ],
           ],
         ),
       ),
     );
+    return isDesktop ? Align(alignment: Alignment.topLeft, child: content) : Center(child: content);
   }
 }

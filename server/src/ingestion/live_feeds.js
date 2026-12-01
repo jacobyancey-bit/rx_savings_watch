@@ -1054,6 +1054,14 @@ async function ingestLiveDrug(db, seed) {
       console.warn(`[rxcui] not creating ${brandName || genericName}: ${rxcui} is held by ${owner.brand_name || owner.generic_name} (${owner.dosage_form})`);
       return { skipped: true, reason: 'rxcui_held_by_other_route_drug' };
     }
+    // Discovery names come from whichever OpenFDA record matched first (a "Spiriva" lookup matched
+    // Spiriva Respimat and relabeled the Spiriva HandiHaler row). Discovery never renames another
+    // drug's row; curated seed runs (no from_discovery) still may, e.g. "Glucotrol Xl" -> "Glucotrol".
+    if (owner && seed.from_discovery &&
+        String(owner.brand_name || '').trim().toLowerCase() !== String(brandName || '').trim().toLowerCase()) {
+      console.warn(`[rxcui] discovery of ${brandName || genericName} resolved to ${rxcui}, held by ${owner.brand_name || owner.generic_name}; leaving it unchanged`);
+      return { skipped: true, reason: 'rxcui_held_by_other_brand', owner_id: owner.id };
+    }
   }
 
   // Upsert canonical drug record
@@ -2173,7 +2181,12 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
     strength: combinedStrengths,
     dosage_options: dosageOptions,
     reference_brands: referenceBrands,
+    from_discovery: true,
   });
+  // Resolved to a drug already in the catalog under another name: return that drug untouched
+  if (ingestRes.reason === 'rxcui_held_by_other_brand' && ingestRes.owner_id) {
+    return db.prepare('SELECT * FROM drugs WHERE id = ?').get(ingestRes.owner_id) || null;
+  }
 
   if (ingestRes.skipped || !ingestRes.rxcui) return null;
 

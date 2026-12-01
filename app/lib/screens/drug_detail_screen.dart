@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/drug.dart';
@@ -39,6 +38,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
   bool _isRefreshingDetails = false;
   bool _isLoadingPartners = false;
   bool _isLoadingLocalPharmacies = false;
+  bool _showPrices = false;
   String? _selectedStrength;
   String? _selectedRouteGroup;
   List<Map<String, dynamic>> _verifiedPartners = const [];
@@ -48,9 +48,12 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
   Map<String, dynamic>? _discountCard;
   Map<String, dynamic>? _brandAssistance;
 
+  /// Never guesses a dose: with no target (or no match) nothing is selected, unless the
+  /// medication only comes in one strength.
   String? _matchBestStrength(List<String> strengths, String? target) {
     if (strengths.isEmpty) return target;
-    if (target == null || target.trim().isEmpty) return strengths.first;
+    if (strengths.length == 1) return strengths.first;
+    if (target == null || target.trim().isEmpty) return null;
 
     String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s+'), '');
     final targetNorm = norm(target);
@@ -71,7 +74,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
         if (RegExp('\\b${RegExp.escape(numStr)}\\b').hasMatch(s)) return s;
       }
     }
-    return strengths.first;
+    return null;
   }
 
   /// Filters FDA shortage entries strictly to the currently selected dosage strength.
@@ -332,8 +335,8 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.share_outlined),
-            tooltip: 'Doctor / Pharmacist Handout',
+            icon: const Icon(Icons.badge_outlined),
+            tooltip: 'Doctor / pharmacist card',
             onPressed: () => DoctorHandoutSheet.show(
               context,
               drug,
@@ -369,8 +372,10 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   const SizedBox(height: 4),
                   Text(
                     drug.subtitle,
+                    // Full-strength text: muted grey on the green header was hard to read.
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.grey.shade700,
+                      color: theme.colorScheme.onSurface,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -389,7 +394,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                         Text(
                           hasMultipleRoutes
                               ? 'Dosage Form & Strength:'
-                              : 'Select Your Dosage (Optional):',
+                              : 'Which strength? (optional)',
                           style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 8),
@@ -437,19 +442,13 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                       ];
                     }(),
                   ],
+                  // One action until the drug is in the cabinet; reminder & refill only make
+                  // sense after that. The doctor/pharmacist card lives in the app bar.
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
                     children: [
-                      OutlinedButton.icon(
-                        onPressed: () => DoctorHandoutSheet.show(
-                          context,
-                          drug,
-                          selectedStrength: _selectedDosageSummary,
-                        ),
-                        icon: const Icon(Icons.badge_outlined, size: 16),
-                        label: const Text('Show Doctor / Pharmacist Card'),
-                      ),
+                      if (isWatched) ...[
                       OutlinedButton.icon(
                         onPressed: () => ReminderSheet.show(
                           context,
@@ -465,17 +464,18 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                         label: Text(
                           reminder != null
                               ? 'Reminder: ${reminder.scheduleSummary}'
-                              : 'Set Reminder',
+                              : 'Set reminder',
                         ),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => RefillSetupSheet.show(context, drug),
                         icon: const Icon(Icons.event_repeat_rounded, size: 17),
                         label: Text(
-                          refill != null ? refill.statusLabel() : 'Track Refill',
+                          refill != null ? refill.statusLabel() : 'Track refill',
                         ),
                       ),
-                      FilledButton.tonalIcon(
+                      ],
+                      (isWatched ? FilledButton.tonalIcon : FilledButton.icon)(
                         onPressed: () async {
                           if (isWatched) {
                             await cabinet.removeDrug(drug.rxcui);
@@ -487,26 +487,12 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                           } else {
                             await cabinet.addDrug(drug);
                             if (!context.mounted) return;
-                            final tracked = await RefillSetupSheet.show(
-                              context,
-                              drug,
-                              isAddFlow: true,
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    tracked == true
-                                        ? '${drug.displayName} added with refill tracking'
-                                        : '${drug.displayName} added to your cabinet',
-                                  ),
-                                ),
-                              );
-                            }
+                            // Confirm first; refill tracking is offered, not forced.
+                            showAddedSnackBar(context, drug);
                           }
                         },
                         icon: Icon(isWatched ? Icons.check_circle : Icons.add, size: 18),
-                        label: Text(isWatched ? 'In Cabinet' : 'Add to Cabinet'),
+                        label: Text(isWatched ? 'In cabinet' : 'Add to cabinet'),
                       ),
                     ],
                   ),
@@ -534,13 +520,18 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   _buildSubstitutionCard(context, theme, drug),
                 ];
 
+                // Prices, coupons, pharmacies and the savings calculator sit in one section
+                // that starts closed, so the medication facts above aren't buried under offers.
                 final rightCards = <Widget>[
-                  _buildPartnersCard(context, theme, drug),
-                  if (_discountCard != null)
-                    _buildDiscountCard(context, theme),
-                  if (_brandAssistance != null)
-                    _buildBrandAssistanceCard(context, theme),
-                  _buildPricingAndCalculatorCard(context, theme, drug, p, annualSavings),
+                  _buildPricesToggle(context, theme, drug),
+                  if (_showPrices) ...[
+                    _buildPartnersCard(context, theme, drug),
+                    if (_discountCard != null)
+                      _buildDiscountCard(context, theme),
+                    if (_brandAssistance != null)
+                      _buildBrandAssistanceCard(context, theme),
+                    _buildPricingAndCalculatorCard(context, theme, drug, p, annualSavings),
+                  ],
                 ];
 
                 Widget buildColumn(List<Widget> items) {
@@ -1032,6 +1023,73 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
     }
   }
 
+  /// Header row for the collapsed "Prices & savings" section, with a one-line estimate so
+  /// people get the headline number without opening it.
+  Widget _buildPricesToggle(BuildContext context, ThemeData theme, Drug drug) {
+    final unit = drug.pricing?.genericNadacUnitPrice;
+    final summary = unit != null
+        ? 'Generic est. ~\$${(unit * 30 + 5).round()}–\$${(unit * 30 + 12).round()} for 30 days. '
+              'Cash prices, coupons and nearby pharmacies.'
+        : 'Cash prices, coupons and nearby pharmacies.';
+    return Semantics(
+      button: true,
+      expanded: _showPrices,
+      child: Material(
+        color: theme.colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _showPrices = !_showPrices),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.local_offer_outlined,
+                  color: theme.colorScheme.primary,
+                  size: 22,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Prices & savings',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        summary,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: theme.colorScheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  _showPrices
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildPartnersCard(BuildContext context, ThemeData theme, Drug drug) {
     final cabinet = context.watch<CabinetProvider>();
     final localZip = cabinet.localZipCode;
@@ -1103,7 +1161,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
               Expanded(
                 child: Text(
                   localZip != null
-                      ? 'Showing real pharmacies in $localZip • ZIP only, zero PHI'
+                      ? 'Showing pharmacies in $localZip, a ZIP you entered earlier and saved on this device. Clear it to remove it.'
                       : 'Enter your 5-digit ZIP to find real local pharmacies & local coupons',
                   style: TextStyle(
                     fontSize: 11.5,
@@ -1389,29 +1447,8 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                     ],
                   ),
                 ),
-              // B2B partner sign-up (Stripe checkout) is web-only — never linked from the Android app.
-              if (kIsWeb)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                      ),
-                      onPressed: () => ExternalNavService.openUrl(
-                        '${cabinet.serverUrl}/partners',
-                        sameTab: true,
-                      ),
-                      icon: const Icon(Icons.storefront_outlined, size: 16),
-                      label: const Text(
-                        'Own a pharmacy in this ZIP? Feature your cash prices →',
-                        style: TextStyle(fontSize: 13),
-                      ),
-                    ),
-                  ),
-                ),
+              // No pharmacy-owner sign-up pitch here: this page is for patients. The
+              // /partners link lives in the site footer instead.
             ] else ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),

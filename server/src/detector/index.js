@@ -1,4 +1,4 @@
-const { evaluateRegulatorySignal, evaluateCommercialSignal, calculateSavings } = require('./rules');
+const { evaluateGenericAvailability, calculateSavings } = require('./rules');
 
 /**
  * 2-Signal Commercial Generic Launch Detector
@@ -47,14 +47,12 @@ class GenericLaunchDetector {
     const genericStatuses = this.getGenericStatusStmt.all(drug.id);
     const marketRows = this.getMarketAvailabilityStmt.all(drug.id);
 
-    // 1. Evaluate Signal 1: Regulatory Approval
-    const regSignal = evaluateRegulatorySignal(genericStatuses, asOfDate);
-
-    // 2. Evaluate Signal 2: Market Commercialization & Distribution
-    const commSignal = evaluateCommercialSignal(marketRows, regSignal.signal, asOfDate);
-
-    // Check if both signals are satisfied
-    const launchDetected = regSignal.satisfied && commSignal.satisfied;
+    // Same definition the app and public pages use (rules.evaluateGenericAvailability):
+    // Signal 1 = FDA approval, Signal 2 = independent evidence the generic is sold.
+    const availability = evaluateGenericAvailability(drug, genericStatuses, marketRows, asOfDate);
+    const regSignal = availability.regulatory;
+    const commSignal = availability.commercial;
+    const launchDetected = availability.available;
 
     let lagDays = null;
     let confidenceScore = 0.0;

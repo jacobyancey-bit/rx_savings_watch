@@ -1,0 +1,423 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm, buildNadacQueryTokens } = require('../src/ingestion/live_feeds');
+const { evaluateGenericAvailability, calculateMatchedSavings } = require('../src/detector/rules');
+
+const ADDERALL_XR = {
+  brand_name: 'Adderall Xr',
+  generic_name: 'dextroamphetamine sulfate, dextroamphetamine saccharate, amphetamine sulfate and amphetamine aspartate',
+  dosage_form: 'capsule, extended release',
+  strength: '5 mg, 10 mg, 15 mg, 20 mg, 25 mg, 30 mg',
+  drug_type: 'small_molecule',
+};
+
+const CONCERTA = {
+  brand_name: 'Concerta',
+  generic_name: 'methylphenidate hydrochloride',
+  dosage_form: 'tablet, extended release',
+  strength: '18 mg, 27 mg, 36 mg, 54 mg',
+  drug_type: 'small_molecule',
+};
+
+const RITALIN = {
+  brand_name: 'Ritalin',
+  generic_name: 'methylphenidate hydrochloride',
+  dosage_form: 'tablet',
+  strength: '5 mg, 10 mg, 20 mg',
+  drug_type: 'small_molecule',
+};
+
+const LANTUS = {
+  brand_name: 'Lantus',
+  generic_name: 'insulin glargine',
+  dosage_form: 'injection, solution',
+  strength: '100 units/ml',
+  drug_type: 'biologic',
+};
+
+const BASAGLAR = {
+  brand_name: 'Basaglar Kwikpen',
+  generic_name: 'insulin glargine',
+  dosage_form: 'injection, solution',
+  strength: '100 units/ml',
+  drug_type: 'biologic',
+};
+
+const APPROVED_GENERIC = [{
+  application_number: 'ANDA200001',
+  applicant: 'GENERIC PHARMA',
+  approval_date: '2020-01-01',
+  is_approved_generic: 1,
+  te_code: 'AB',
+}];
+
+test('form-aware: Adderall IR tablet is rejected as evidence for Adderall XR', () => {
+  assert.equal(
+    matchesNadacIngredientProfile('ADDERALL 20 MG TABLET', ADDERALL_XR.generic_name, false, { drug: ADDERALL_XR }),
+    false
+  );
+  const res = evaluateGenericAvailability(ADDERALL_XR, APPROVED_GENERIC, [{
+    source: 'cms_nadac',
+    ndc: '54092038901',
+    marketing_category: 'ANDA',
+    is_commercialized: 1,
+    nadac_per_unit: 12.20,
+    nadac_effective_date: '2026-11-18',
+    pricing_unit: 'EA',
+    package_description: 'ADDERALL 20 MG TABLET',
+  }]);
+  assert.equal(res.available, false);
+});
+
+test('form-aware: methylphenidate IR tablet is rejected as evidence for Concerta (ER)', () => {
+  assert.equal(
+    matchesNadacIngredientProfile('METHYLPHENIDATE 20 MG TABLET', CONCERTA.generic_name, false, { drug: CONCERTA }),
+    false
+  );
+  const res = evaluateGenericAvailability(CONCERTA, APPROVED_GENERIC, [{
+    source: 'cms_nadac',
+    ndc: '00406112401',
+    marketing_category: 'ANDA',
+    is_commercialized: 1,
+    nadac_per_unit: 0.19,
+    nadac_effective_date: '2026-11-18',
+    pricing_unit: 'EA',
+    package_description: 'METHYLPHENIDATE 20 MG TABLET',
+  }]);
+  assert.equal(res.available, false);
+});
+
+test('form-aware: INSULIN GLARGINE SOLOSTAR U300 is rejected for Lantus and Basaglar (U100)', () => {
+  assert.equal(
+    matchesNadacIngredientProfile('INSULIN GLARGINE SOLOSTAR U300', LANTUS.generic_name, false, { drug: LANTUS }),
+    false
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('INSULIN GLARGINE SOLOSTAR U300', BASAGLAR.generic_name, false, { drug: BASAGLAR }),
+    false
+  );
+  const res = evaluateGenericAvailability(LANTUS, [{
+    application_number: 'BLA761100',
+    applicant: 'BIOSIMILAR CO',
+    approval_date: '2021-07-28',
+    is_approved_generic: 1,
+    biosimilar_status: 'interchangeable',
+  }], [{
+    source: 'cms_nadac',
+    ndc: '00955390003',
+    marketing_category: 'ANDA',
+    application_number: 'BLA761100',
+    is_commercialized: 1,
+    nadac_per_unit: 36.58,
+    nadac_effective_date: '2025-12-17',
+    pricing_unit: 'ML',
+    package_description: 'INSULIN GLARGINE SOLOSTAR U300',
+  }]);
+  assert.equal(res.available, false);
+});
+
+test('form-aware: AFREZZA inhaled insulin is rejected under injectable insulins even on brand query', () => {
+  assert.equal(
+    matchesNadacIngredientProfile(
+      'AFREZZA (REGULAR INSULIN) 4 UNIT CARTRIDGE',
+      LANTUS.generic_name,
+      true,
+      { drug: LANTUS }
+    ),
+    false
+  );
+  assert.equal(
+    matchesNadacIngredientProfile(
+      'LANTUS 100 UNIT/ML VIAL',
+      LANTUS.generic_name,
+      true,
+      { drug: LANTUS }
+    ),
+    true
+  );
+});
+
+test('form-aware: calculateMatchedSavings separates vials from pens and matches U100 vial-for-vial and pen-for-pen', () => {
+  // Brand vial ONLY vs generic pen ONLY must NOT match
+  const mismatch = calculateMatchedSavings([
+    { source: 'cms_nadac', marketing_category: 'NDA', nadac_per_unit: 6.36055, pricing_unit: 'ML', package_description: 'HUMALOG 100 UNIT/ML VIAL (Brand)' },
+    { source: 'cms_nadac', marketing_category: 'ANDA', nadac_per_unit: 10.20167, pricing_unit: 'ML', package_description: 'INSULIN LISPRO 100 UNIT/ML KWIKPEN' },
+  ], { brandName: 'Humalog' });
+  assert.equal(mismatch.matchedKey, null);
+
+  // Vial-for-vial matches cleanly (~62.2% savings)
+  const vialMatch = calculateMatchedSavings([
+    { source: 'cms_nadac', marketing_category: 'NDA', nadac_per_unit: 6.36055, pricing_unit: 'ML', package_description: 'HUMALOG 100 UNIT/ML VIAL (Brand)' },
+    { source: 'cms_nadac', marketing_category: 'ANDA', nadac_per_unit: 2.40542, pricing_unit: 'ML', package_description: 'INSULIN LISPRO 100 UNIT/ML VL' },
+  ], { brandName: 'Humalog' });
+  assert.equal(vialMatch.brandPrice, 6.36055);
+  assert.equal(vialMatch.genericPrice, 2.40542);
+  assert.ok(vialMatch.savingsPct > 60);
+
+  // Pen-for-pen matches cleanly
+  const penMatch = calculateMatchedSavings([
+    { source: 'cms_nadac', marketing_category: 'NDA', nadac_per_unit: 10.16949, pricing_unit: 'ML', package_description: 'HUMALOG 100 UNIT/ML KWIKPEN (Brand)' },
+    { source: 'cms_nadac', marketing_category: 'ANDA', nadac_per_unit: 10.20167, pricing_unit: 'ML', package_description: 'INSULIN LISPRO 100 UNIT/ML KWIKPEN' },
+  ], { brandName: 'Humalog' });
+  assert.equal(penMatch.brandPrice, 10.16949);
+  assert.equal(penMatch.genericPrice, 10.20167);
+});
+
+test('form-aware must-match: ER-for-ER, IR-for-IR, and U100-for-U100 still match', () => {
+  assert.equal(
+    matchesNadacIngredientProfile('DEXTROAMPHETAMINE-AMPHETAMINE ER 20 MG CAP', ADDERALL_XR.generic_name, false, { drug: ADDERALL_XR }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('DEXTROAMP-AMPHET ER 15 MG CAP', ADDERALL_XR.generic_name, false, { drug: ADDERALL_XR }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('DEXTROAMPH-AMPHET ER 25 MG CAP', ADDERALL_XR.generic_name, false, { drug: ADDERALL_XR }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('METHYLPHENIDATE ER 36 MG TAB', CONCERTA.generic_name, false, { drug: CONCERTA }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('METHYLPHENIDATE 20 MG TABLET', RITALIN.generic_name, false, { drug: RITALIN }),
+    true
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('INSULIN GLARGINE 100 UNIT/ML PEN', LANTUS.generic_name, false, { drug: LANTUS }),
+    true
+  );
+});
+
+test('RxNorm concept picker: prefers IR Lyrica capsule over Lyrica CR extended-release tablet when "Lyrica" is requested', () => {
+  const rxConcepts = [
+    { rxcui: '1994389', name: '24 HR pregabalin 165 MG Extended Release Oral Tablet [Lyrica]' },
+    { rxcui: '617993', name: 'pregabalin 100 MG Oral Capsule [Lyrica]' },
+  ];
+  const picked = filterRxNormConcepts(rxConcepts, {
+    brandName: 'Lyrica',
+    expectedIngredients: ['pregabalin'],
+  });
+  assert.equal(picked[0].rxcui, '617993');
+
+  // When ER IS requested (e.g. "Lyrica CR"), prefer the ER concept
+  const pickedCr = filterRxNormConcepts(rxConcepts, {
+    brandName: 'Lyrica CR',
+    expectedIngredients: ['pregabalin'],
+  });
+  assert.equal(pickedCr[0].rxcui, '1994389');
+
+  // Inherently ER-only brand (Mydayis) still preserves "extended release oral capsule"
+  assert.equal(
+    extractRxNormDosageForm('16 HR amphetamine aspartate 6.25 MG / amphetamine sulfate 6.25 MG Extended Release Oral Capsule [Mydayis]'),
+    'extended release oral capsule'
+  );
+
+  // Generic-only IR drug (prednisone) prefers IR Oral Tablet over Delayed Release Oral Tablet
+  const predConcepts = [
+    { rxcui: '1298944', name: 'prednisone 5 MG Delayed Release Oral Tablet' },
+    { rxcui: '312615', name: 'prednisone 5 MG Oral Tablet' },
+  ];
+  const pickedPred = filterRxNormConcepts(predConcepts, {
+    brandName: null,
+    expectedIngredients: ['prednisone'],
+  });
+  assert.equal(pickedPred[0].rxcui, '312615');
+});
+
+test('form-aware: U300 glargine is rejected when strength uses RxNorm "100 unt/ml" or "100 unt" abbreviation, and biosimilar -YFGN U100 matches', () => {
+  for (const strength of ['100 unt/ml', '100 unt']) {
+    const lantusAfterReingest = {
+      brand_name: 'Lantus',
+      generic_name: 'insulin glargine',
+      dosage_form: 'injectable solution',
+      strength,
+      drug_type: 'biologic',
+    };
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE SOLOSTAR U300', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      false
+    );
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE MAX SOLO U300', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      false
+    );
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE 100 UNIT/ML PEN', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      true
+    );
+    // Real CMS NADAC biosimilar naming with FDA 4-letter suffix (-YFGN = Semglee)
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE-YFGN U100 PEN', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      true
+    );
+    assert.equal(
+      matchesNadacIngredientProfile('INSULIN GLARGINE-YFGN U100 VL', 'insulin glargine', false, { drug: lantusAfterReingest }),
+      true
+    );
+  }
+  // Must NOT loosen small-molecule combo rejection (e.g. LISINOPRIL-HCTZ is a combo, not a biosimilar suffix)
+  assert.equal(
+    matchesNadacIngredientProfile('LISINOPRIL-HCTZ 20-12.5 MG TAB', 'lisinopril', false, {
+      drug: { brand_name: 'Zestril', generic_name: 'lisinopril', dosage_form: 'oral tablet', drug_type: 'small_molecule' },
+    }),
+    false
+  );
+});
+
+test('NADAC query narrowing: builds form/salt/multi-word tokens to avoid crowd-out', () => {
+  // Multi-word insulin uses full moiety instead of bare "INSULIN"
+  const glargineTokens = buildNadacQueryTokens('insulin glargine', 'insulin glargine', false, { drug: LANTUS });
+  assert.ok(glargineTokens.includes('%INSULIN GLARGINE%'));
+
+  // ER drug includes ER-narrowed token (Concerta)
+  const concertaTokens = buildNadacQueryTokens('methylphenidate hydrochloride', 'methylphenidate hydrochloride', false, { drug: CONCERTA });
+  assert.ok(concertaTokens.includes('%METHYLPHENIDATE%ER%'));
+
+  // Salt-qualified drug includes salt-narrowed token (Lopressor = metoprolol tartrate)
+  const lopressorTokens = buildNadacQueryTokens('metoprolol tartrate', 'metoprolol tartrate', false, {
+    drug: { brand_name: 'Lopressor', generic_name: 'metoprolol tartrate', dosage_form: 'oral tablet' },
+  });
+  assert.ok(lopressorTokens.includes('%METOPROLOL%TART%'));
+
+  // Unseen ER drug (Wellbutrin XL = bupropion hydrochloride, ER) also gets ER-narrowed token
+  const wellbutrinTokens = buildNadacQueryTokens('bupropion hydrochloride', 'bupropion hydrochloride', false, {
+    drug: { brand_name: 'Wellbutrin Xl', generic_name: 'bupropion hydrochloride', dosage_form: 'extended release oral tablet' },
+  });
+  assert.ok(wellbutrinTokens.includes('%BUPROPION%ER%'));
+
+  // DR drug with different salt allowed (Prilosec = omeprazole magnesium DR):
+  // must query prefix-anchored "OMEPRAZOLE%DR%" FIRST so ESOMEPRAZOLE never crowds it out
+  // and plain OMEPRAZOLE DR capsules are fetched instead of only OTC OMEPRAZOLE MAG 20.6 MG.
+  const prilosecTokens = buildNadacQueryTokens('omeprazole magnesium', 'omeprazole magnesium', false, {
+    drug: { brand_name: 'Prilosec', generic_name: 'omeprazole magnesium', dosage_form: 'delayed release oral capsule' },
+  });
+  assert.equal(prilosecTokens[0], 'OMEPRAZOLE%DR%');
+});
+
+test('form-aware release classes: DR matches DR only, ER matches ER only, IR matches IR only (Depakote DR vs Depakote ER)', () => {
+  const DEPAKOTE_DR = {
+    brand_name: 'Depakote',
+    generic_name: 'divalproex sodium',
+    dosage_form: 'delayed release oral tablet',
+  };
+  const DEPAKOTE_ER = {
+    brand_name: 'Depakote ER',
+    generic_name: 'divalproex sodium',
+    dosage_form: 'extended release oral tablet',
+  };
+  const PREDNISONE_IR = {
+    brand_name: null,
+    generic_name: 'prednisone',
+    dosage_form: 'oral tablet',
+  };
+
+  // Depakote ER rows must be rejected for Depakote (DR)
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SOD ER 500 MG TAB', DEPAKOTE_DR.generic_name, false, { drug: DEPAKOTE_DR }),
+    false
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('DEPAKOTE ER 500 MG TABLET (Brand)', DEPAKOTE_DR.generic_name, true, { drug: DEPAKOTE_DR }),
+    false
+  );
+  // Plain IR rows must also be rejected for Depakote (DR)
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SODIUM 500 MG TAB', DEPAKOTE_DR.generic_name, false, { drug: DEPAKOTE_DR }),
+    false
+  );
+  // Depakote DR rows match Depakote (DR)
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SOD DR 500 MG TAB', DEPAKOTE_DR.generic_name, false, { drug: DEPAKOTE_DR }),
+    true
+  );
+
+  // Reverse: Depakote DR rows must be rejected for Depakote ER
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SOD DR 500 MG TAB', DEPAKOTE_ER.generic_name, false, { drug: DEPAKOTE_ER }),
+    false
+  );
+  // Depakote ER rows match Depakote ER
+  assert.equal(
+    matchesNadacIngredientProfile('DIVALPROEX SOD ER 500 MG TAB', DEPAKOTE_ER.generic_name, false, { drug: DEPAKOTE_ER }),
+    true
+  );
+
+  // IR drug rejects DR rows (and matches IR rows)
+  assert.equal(
+    matchesNadacIngredientProfile('PREDNISONE DR 5 MG TABLET', PREDNISONE_IR.generic_name, false, { drug: PREDNISONE_IR }),
+    false
+  );
+  assert.equal(
+    matchesNadacIngredientProfile('PREDNISONE 5 MG TABLET', PREDNISONE_IR.generic_name, false, { drug: PREDNISONE_IR }),
+    true
+  );
+
+  // RxNorm picker: Depakote (no ER suffix) prefers DR over ER when both exist, while Depakote ER prefers ER
+  const depakoteConcepts = [
+    { rxcui: '891878', name: '24 HR divalproex sodium 500 MG Extended Release Oral Tablet [Depakote]' },
+    { rxcui: '891881', name: 'divalproex sodium 500 MG Delayed Release Oral Tablet [Depakote]' },
+  ];
+  assert.equal(
+    filterRxNormConcepts(depakoteConcepts, { brandName: 'Depakote', expectedIngredients: ['divalproex'] })[0].rxcui,
+    '891881'
+  );
+  assert.equal(
+    filterRxNormConcepts(depakoteConcepts, { brandName: 'Depakote ER', expectedIngredients: ['divalproex'] })[0].rxcui,
+    '891878'
+  );
+});
+
+test('RxNorm picker & ODT form: "Prevacid" resolves to DR capsule, "Prevacid SoluTab" to ODT, and ODT is never plain IR', () => {
+  const prevacidConcepts = [
+    { rxcui: '403878', name: 'lansoprazole 15 MG Disintegrating Oral Tablet [Prevacid]' },
+    { rxcui: '206205', name: 'lansoprazole 30 MG Delayed Release Oral Capsule [Prevacid]' },
+  ];
+
+  // Plain "Prevacid" (no ODT/SoluTab) prefers standard Delayed Release Oral Capsule
+  const pickedStandard = filterRxNormConcepts(prevacidConcepts, {
+    brandName: 'Prevacid',
+    expectedIngredients: ['lansoprazole'],
+  });
+  assert.equal(pickedStandard[0].rxcui, '206205');
+  assert.equal(extractRxNormDosageForm(pickedStandard[0].name), 'delayed release oral capsule');
+
+  // "Prevacid SoluTab" (or "Prevacid ODT") resolves to Disintegrating Oral Tablet -> 'orally disintegrating tablet'
+  const pickedSoluTab = filterRxNormConcepts(prevacidConcepts, {
+    brandName: 'Prevacid SoluTab',
+    expectedIngredients: ['lansoprazole'],
+  });
+  assert.equal(pickedSoluTab[0].rxcui, '403878');
+  assert.equal(extractRxNormDosageForm(pickedSoluTab[0].name), 'orally disintegrating tablet');
+
+  // ODT is its own form, not plain IR (must NOT reject ODT delayed-release rows as IR)
+  const prevacidOdtDrug = {
+    brand_name: 'Prevacid SoluTab',
+    generic_name: 'lansoprazole',
+    dosage_form: 'orally disintegrating tablet',
+  };
+  assert.equal(
+    matchesNadacIngredientProfile('LANSOPRAZOLE DR 15 MG ODT', 'lansoprazole', false, { drug: prevacidOdtDrug }),
+    true
+  );
+});
+
+test('form-aware brand rows: unmarked own-brand CMS NADAC rows (Cymbalta, Jornay PM, Kapspargo) are kept while conflicting brand variants stay rejected', () => {
+  const CYMBALTA = { brand_name: 'Cymbalta', generic_name: 'duloxetine hydrochloride', dosage_form: 'delayed release oral capsule' };
+  const JORNAY = { brand_name: 'Jornay Pm Extended-release', generic_name: 'methylphenidate hydrochloride', dosage_form: 'extended release oral capsule' };
+  const KAPSPARGO = { brand_name: 'Kapspargo', generic_name: 'metoprolol succinate', dosage_form: 'extended release oral capsule' };
+  const DEPAKOTE = { brand_name: 'Depakote', generic_name: 'divalproex sodium', dosage_form: 'delayed release oral tablet' };
+  const AMBIEN = { brand_name: 'Ambien', generic_name: 'zolpidem tartrate', dosage_form: 'oral tablet' };
+  const FOCALIN_XR = { brand_name: 'Focalin Xr', generic_name: 'dexmethylphenidate hydrochloride', dosage_form: 'extended release oral capsule' };
+
+  // Unmarked own-brand rows must NOT be rejected just because CMS omitted DR/ER
+  assert.equal(matchesNadacIngredientProfile('CYMBALTA 20 MG CAPSULE (Brand)', CYMBALTA.generic_name, true, { drug: CYMBALTA }), true);
+  assert.equal(matchesNadacIngredientProfile('JORNAY PM 40 MG CAPSULE (Brand)', JORNAY.generic_name, true, { drug: JORNAY }), true);
+  assert.equal(matchesNadacIngredientProfile('KAPSPARGO SPRINKLE 50 MG CAP (Brand)', KAPSPARGO.generic_name, true, { drug: KAPSPARGO }), true);
+
+  // Explicit conflicting brand variants & IR sibling brands MUST STILL be rejected
+  assert.equal(matchesNadacIngredientProfile('DEPAKOTE ER 500 MG TABLET (Brand)', DEPAKOTE.generic_name, true, { drug: DEPAKOTE }), false);
+  assert.equal(matchesNadacIngredientProfile('AMBIEN CR 12.5 MG TABLET (Brand)', AMBIEN.generic_name, true, { drug: AMBIEN }), false);
+  assert.equal(matchesNadacIngredientProfile('FOCALIN 10 MG TABLET (Brand)', FOCALIN_XR.generic_name, true, { drug: FOCALIN_XR }), false);
+});

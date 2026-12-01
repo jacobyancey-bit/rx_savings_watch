@@ -82,7 +82,8 @@ class HomeFooterSection extends StatelessWidget {
               theme,
               'Can I manage medications for a parent, spouse, or family member?',
               'Yes. Open the Cabinets switcher in the sidebar (or tap the cabinet title on mobile) to create separate color-coded '
-                  'cabinets—such as "Mom" or "Dad." Each cabinet keeps its own prescriptions, OTC supplements, dose reminders, and refill dates completely separate.',
+                  'cabinets—such as "Mom" or "Dad." Each cabinet keeps its own prescriptions, OTC supplements, dose reminders, and refill dates completely separate. '
+                  'The free plan includes up to 12 cabinets; Caregiver Plus unlocks unlimited cabinets on Android.',
             ),
             const Divider(height: 1),
             _buildFaqTile(
@@ -97,8 +98,24 @@ class HomeFooterSection extends StatelessWidget {
               theme,
               'Why don\'t I need an account? How do I move my list to another device?',
               'To protect your medical privacy, your medication cabinet, reminders, and refill dates are stored only on your own device—never on our servers. '
-                  'Tap "Transfer" to scan a private QR code or copy a one-tap transfer link. '
+                  'Use "Move to another device" (or "Transfer" on mobile) to scan a private QR code or copy a one-tap transfer link. '
                   'The link keeps medication codes strictly inside the # fragment, which browsers never send to any server.',
+            ),
+            const Divider(height: 1),
+            _buildFaqTile(
+              theme,
+              'How does Caregiver Plus work — and restore on a new phone — without an account?',
+              'Caregiver Plus is billed through Google Play on Android using an anonymous RevenueCat ID — we never ask for a login, name, or email. '
+                  'If you switch to a new Android phone, sign into the same Google Play account and tap "Restore Purchases" in Settings. '
+                  'Google Play verifies your subscription without ever uploading or linking your medication list.',
+            ),
+            const Divider(height: 1),
+            _buildFaqTile(
+              theme,
+              'Do your pharmacy or Amazon affiliate links track me?',
+              'We run zero ad networks, analytics SDKs, or cross-site trackers inside Rx Savings Watch. When you tap an outbound link to Amazon Pharmacy '
+                  'or a coupon partner, we send Referrer-Policy: no-referrer and attach no user ID, device ID, or medication history — only a generic partner '
+                  'referral tag so the pharmacy knows the click came from Rx Savings Watch. Once you leave our site, that external pharmacy\'s own privacy policy applies.',
             ),
             const Divider(height: 1),
             _buildFaqTile(
@@ -120,9 +137,11 @@ class HomeFooterSection extends StatelessWidget {
             const Divider(height: 1),
             _buildFaqTile(
               theme,
-              'Is Rx Savings Watch really free? How is it supported?',
-              'Yes—100% free, with no ad networks, no trackers, and no data selling (only clearly labeled sponsored local pharmacies). Rx Savings Watch is built independently by '
-                  'Dangling Dice Studios™ and supported by optional referral fees on pharmacy links (at no cost to you) '
+              'Is Rx Savings Watch free? How is it supported?',
+              'The core tracker — including up to 12 family cabinets, dose reminders, refill countdowns, price comparisons, and generic/shortage alerts — is free. '
+                  'Caregiver Plus (\$2.99/month or \$19.99/year on Android, 7-day free trial) unlocks unlimited cabinets and priority alerts. '
+                  'There are no ad networks or data selling (only clearly labeled sponsored local pharmacies). Rx Savings Watch is built independently by '
+                  'Dangling Dice Studios™ and also supported by optional referral fees on outbound pharmacy links (at no cost to you) '
                   'and an optional tip jar in Settings.',
             ),
           ],

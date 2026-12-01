@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +11,7 @@ import 'package:rx_savings_watch/models/refill_info.dart';
 import 'package:rx_savings_watch/providers/cabinet_provider.dart';
 import 'package:rx_savings_watch/screens/drug_detail_screen.dart';
 import 'package:rx_savings_watch/screens/home_screen.dart';
+import 'package:rx_savings_watch/screens/search_screen.dart';
 import 'package:rx_savings_watch/services/api_service.dart';
 import 'package:rx_savings_watch/services/notification_service.dart';
 import 'package:rx_savings_watch/services/storage_service.dart';
@@ -128,6 +131,21 @@ class _SmokeNotificationService extends NotificationService {
     String cabinetId = 'default',
   }) async {
     refillCancelled.add('$cabinetId::$rxcui');
+  }
+}
+
+/// Search API whose live lookups stay pending until the test completes them, to
+/// reproduce a slow earlier search finishing after the user has typed something new.
+class _DelayedSearchApi extends ApiService {
+  final List<Drug> catalog;
+  final Map<String, Completer<List<Drug>>> pending = {};
+
+  _DelayedSearchApi(this.catalog);
+
+  @override
+  Future<List<Drug>> getDrugs({String? query, int limit = 50, int offset = 0}) {
+    if (query == null || query.isEmpty) return Future.value(catalog);
+    return (pending[query] = Completer<List<Drug>>()).future;
   }
 }
 
@@ -540,6 +558,15 @@ void main() {
       // Essential patient-facing sections are present
       expect(find.text('Generic Option & Pharmacy Guidance'), findsOneWidget);
       expect(find.text('Prescription Refill & Supply'), findsOneWidget);
+
+      // Prices, coupons & pharmacies start collapsed behind one summary row
+      expect(find.text('Prices & savings'), findsOneWidget);
+      expect(find.textContaining('Generic est. ~\$10–\$17 for 30 days'), findsOneWidget);
+      expect(find.text('Compare Cash & Pharmacy Prices'), findsNothing);
+      expect(find.text('Cost Plus Drugs (from \$5.25)'), findsNothing);
+      await tester.tap(find.text('Prices & savings'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Compare Cash & Pharmacy Prices'), findsOneWidget);
       expect(find.text('Estimated Cost & Savings'), findsOneWidget);
       expect(find.text('Cost Plus Drugs (from \$5.25)'), findsOneWidget);
@@ -554,7 +581,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(storage.localZip, '75001');
       expect(
-        find.textContaining('Showing real pharmacies in 75001'),
+        find.textContaining('Showing pharmacies in 75001'),
         findsOneWidget,
       );
       expect(
@@ -575,4 +602,93 @@ void main() {
       expect(find.text('Blister Packs'), findsOneWidget);
     },
   );
+
+  group('Search', () {
+    final prinivil = Drug(rxcui: '1', brandName: 'Prinivil', genericName: 'lisinopril');
+    final zestril = Drug(rxcui: '2', brandName: 'Zestril', genericName: 'lisinopril');
+    final metformin = Drug(rxcui: '3', genericName: 'metformin');
+    final lisinoprilGeneric = Drug(rxcui: '4', genericName: 'lisinopril');
+
+    Future<_DelayedSearchApi> pumpSearch(WidgetTester tester) async {
+      final api = _DelayedSearchApi([prinivil, zestril, metformin]);
+      final provider = CabinetProvider(
+        storageService: _SmokeStorageService(),
+        apiService: _SmokeApiService(),
+        notificationService: _SmokeNotificationService(),
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider<CabinetProvider>.value(
+          value: provider,
+          child: MaterialApp(home: SearchScreen(api: api)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return api;
+    }
+
+    testWidgets('a slow earlier search never replaces results for newer text', (tester) async {
+      final api = await pumpSearch(tester);
+
+      await tester.enterText(find.byType(TextField).first, 'lisinoprl');
+      await tester.pump(const Duration(seconds: 1)); // debounce fires -> live search in flight
+      expect(api.pending.containsKey('lisinoprl'), isTrue);
+
+      await tester.enterText(find.byType(TextField).first, 'metformin');
+      await tester.pump();
+      api.pending['lisinoprl']!.complete([lisinoprilGeneric]);
+      await tester.pumpAndSettle();
+
+      expect(find.text('metformin'), findsWidgets);
+      expect(find.textContaining('lisinopril'), findsNothing);
+    });
+
+    testWidgets('searching a generic name puts the plain generic first', (tester) async {
+      final api = await pumpSearch(tester);
+
+      await tester.enterText(find.byType(TextField).first, 'lisinopril');
+      await tester.pump(const Duration(seconds: 1));
+      // Brand matches stay visible while the generic is looked up in the background.
+      expect(find.text('Prinivil'), findsOneWidget);
+      api.pending['lisinopril']!.complete([lisinoprilGeneric]);
+      await tester.pumpAndSettle();
+
+      // The search box also contains "lisinopril"; only look at result rows.
+      final genericY = tester
+          .getTopLeft(find.descendant(of: find.byType(ListTile), matching: find.text('lisinopril')))
+          .dy;
+      expect(genericY, lessThan(tester.getTopLeft(find.text('Prinivil')).dy));
+      expect(genericY, lessThan(tester.getTopLeft(find.text('Zestril')).dy));
+      expect(find.text('Watch'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Add'), findsNWidgets(3));
+    });
+  });
+
+  testWidgets('medication page does not preselect a strength', (tester) async {
+    final drug = Drug(
+      rxcui: '5',
+      brandName: 'Prinivil',
+      genericName: 'lisinopril',
+      strength: '2.5 mg, 5 mg, 10 mg',
+      verificationSources: const ['FDA'],
+    );
+    final provider = CabinetProvider(
+      storageService: _SmokeStorageService(),
+      apiService: _SmokeApiService(),
+      notificationService: _SmokeNotificationService(),
+    );
+    await tester.pumpWidget(
+      ChangeNotifierProvider<CabinetProvider>.value(
+        value: provider,
+        child: MaterialApp(
+          home: DrugDetailScreen(drug: drug, initialPartners: const []),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Which strength? (optional)'), findsOneWidget);
+    final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));
+    expect(chips.length, 3);
+    expect(chips.where((c) => c.selected), isEmpty);
+  });
 }

@@ -38,8 +38,12 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>Medication Tracker for Caregivers | Rx Savings Watch</title>
+  <!-- Keep in sync with MaterialApp.title in lib/main.dart (Flutter overwrites document.title on web). -->
+  <title>Medication tracker for caregivers | Rx Savings Watch</title>
   <link rel="canonical" href="https://rx.dangling-dice-studios.com/">
+  <!-- Same Plus Jakarta Sans files the Flutter app bundles (assets/google_fonts/), so the page and app match. -->
+  <link rel="preload" href="assets/assets/google_fonts/PlusJakartaSans-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/assets/google_fonts/PlusJakartaSans-Bold.ttf" as="font" type="font/ttf" crossorigin>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -61,6 +65,11 @@
   <link rel="manifest" href="manifest.json">
 
   <style>
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 400; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-Regular.ttf") format("truetype"); }
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 500; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-Medium.ttf") format("truetype"); }
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 600 700; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-Bold.ttf") format("truetype"); }
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 800; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-ExtraBold.ttf") format("truetype"); }
+
     :root {
       --canvas: #FAF9F6;
       --surface: #FFFFFF;
@@ -68,8 +77,9 @@
       --muted: #59636E;
       --border: #E5E4E0;
       --brand: #0F5132;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --footer-ink: #3F4750;
+      --container: 1120px;
+      --sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -77,6 +87,7 @@
         --surface: #121414;
         --ink: #EDEDEF;
         --muted: #9CA3AF;
+        --footer-ink: #C5CBD3;
         --border: #232726;
         --brand: #34D399;
       }
@@ -90,27 +101,110 @@
       font-family: var(--sans);
       -webkit-font-smoothing: antialiased;
     }
+    a { color: var(--ink); }
+    a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
 
-    /* Static landing section (works without JavaScript) */
-    .rx-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
-    .rx-top a { color: var(--ink); }
-    .rx-landing { max-width: 960px; margin: 0 auto; padding: 32px 24px 40px; }
-    .rx-kicker { font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
-    .rx-landing h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 12px; }
-    .rx-lead { font-size: 18px; color: var(--muted); max-width: 60ch; margin: 0 0 20px; line-height: 1.5; }
-    .rx-points { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 10px; max-width: 62ch; line-height: 1.5; }
-    .rx-points li { padding-left: 14px; border-left: 3px solid var(--brand); }
-    .rx-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 24px; }
-    .rx-cta img { height: 60px; width: auto; display: block; }
-    .rx-cta a.rx-open, .rx-noscript a { color: var(--ink); font-weight: 600; }
-    .rx-plan { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 16px 20px; max-width: 560px; margin-bottom: 16px; line-height: 1.5; }
-    .rx-plan h2 { font-size: 17px; margin: 0 0 4px; }
+    /* Shared page container so header, hero, pricing, FAQ, and footer share one left edge */
+    .rx-wrap { max-width: var(--container); width: 100%; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+    @media (min-width: 900px) {
+      .rx-wrap { padding-left: 24px; padding-right: 24px; }
+    }
+
+    /* Static page (works without JavaScript). The Flutter app is embedded in #rx-app. */
+    .rx-top { border-bottom: 1px solid var(--border); font-size: 14px; }
+    .rx-top-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 8px; padding-bottom: 8px; }
+    .rx-brand { font-weight: 700; font-size: 16px; display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; white-space: nowrap; }
+    .rx-top-nav { display: flex; align-items: center; gap: 12px; }
+    .rx-top-link { display: none; align-items: center; min-height: 44px; padding: 0 6px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; }
+    .rx-top-link:hover { color: var(--ink); }
+    @media (min-width: 600px) {
+      .rx-top-link { display: inline-flex; }
+    }
+    .rx-top-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 6px; background: var(--brand); color: #FFFFFF; font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .rx-top-cta:hover { background: #0A3622; }
+    @media (prefers-color-scheme: dark) {
+      .rx-top-cta { color: #0A0B0B; }
+      .rx-top-cta:hover { background: #2BB884; }
+    }
+
+    /* Compact hero above the app; pricing & FAQ below the app on all viewports */
+    .rx-landing { padding-top: 24px; padding-bottom: 24px; }
+    .rx-landing.rx-collapsed { padding-top: 10px; padding-bottom: 10px; }
+    .rx-landing.rx-collapsed .rx-hero-full { display: none; }
+    .rx-hero-bar { display: none; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
+    .rx-landing.rx-collapsed .rx-hero-bar { display: flex; }
+    .rx-hero-toggle { background: none; border: 1px solid var(--border); color: var(--ink); font-family: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 12px; border-radius: 6px; cursor: pointer; }
+    .rx-hero-toggle:hover { border-color: var(--brand); }
+
+    .rx-eyebrow { font-size: 14px; font-weight: 600; color: var(--brand); margin: 0 0 6px; }
+    .rx-landing h1 { font-size: clamp(26px, 4.5vw, 40px); font-weight: 800; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 10px; max-width: 24ch; }
+    .rx-lead { font-size: 16px; color: var(--muted); max-width: 64ch; margin: 0 0 16px; line-height: 1.5; }
+    .rx-points { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 8px; max-width: 66ch; line-height: 1.45; font-size: 14.5px; }
+    .rx-points li { padding-left: 12px; border-left: 3px solid var(--brand); }
+    .rx-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+    .rx-cta a.rx-open { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px; border-radius: 6px; background: var(--brand); color: #FFFFFF; font-weight: 600; font-size: 15px; text-decoration: none; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .rx-cta a.rx-open:hover { background: #0A3622; }
+    .rx-cta a.rx-play { display: inline-flex; align-items: center; height: 48px; }
+    .rx-cta img { height: 48px; width: auto; display: block; }
+    @media (prefers-color-scheme: dark) {
+      .rx-cta a.rx-open { color: #0A0B0B; }
+      .rx-cta a.rx-open:hover { background: #2BB884; }
+    }
+    .rx-noscript a { color: var(--ink); font-weight: 600; }
+
+    .rx-app-frame { max-width: var(--container); width: 100%; margin: 0 auto; }
+    #rx-app { position: relative; height: 100vh; height: 100dvh; min-height: 660px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    @media (min-width: 900px) {
+      .rx-landing { padding-top: 28px; padding-bottom: 24px; }
+      .rx-lead { font-size: 17px; }
+      .rx-points { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none; gap: 16px; margin-bottom: 20px; }
+      .rx-app-frame { padding-left: 24px; padding-right: 24px; }
+      #rx-app { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    }
+    /* Shorter panel once the app uses its sidebar layout. Flutter switches when the panel
+       itself is >= 960px wide, so .rx-app-wide is set from the panel's measured width (script
+       below), not a window media query: the gap between window and panel width depends on the
+       scrollbar (0px on Mac/phones, ~15-17px on Windows, more when zoomed). */
+    /* Tall enough for the medication page and bottom sheets without scrolling inside a
+       small box. (A shorter "empty cabinet" height used to stick even after adding a
+       medication, leaving ~330px of usable space.) */
+    #rx-app.rx-app-wide { height: min(85dvh, 760px); min-height: 600px; }
+
+    /* Pricing section below the app (shared container alignment) */
+    .rx-pricing { padding-top: 28px; padding-bottom: 12px; }
+    .rx-pricing h2 { font-size: 24px; letter-spacing: -0.015em; margin: 0 0 16px; }
+    .rx-plan-grid { display: grid; gap: 16px; }
+    @media (min-width: 760px) {
+      .rx-plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .rx-plan { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 20px 22px; line-height: 1.5; display: flex; flex-direction: column; gap: 10px; }
+    .rx-plan h3 { font-size: 18px; margin: 0; }
     .rx-plan p { margin: 0; color: var(--muted); }
-    .rx-price { color: var(--ink); font-weight: 600; }
-    .rx-disclaimer { font-size: 14px; color: var(--muted); margin: 0; }
-    /* The Flutter web app is embedded below the landing section (see flutter_bootstrap.js) */
-    #rx-app { position: relative; height: 100vh; height: 100dvh; min-height: 640px; border-top: 1px solid var(--border); }
+    .rx-plan ul { margin: 0; padding-left: 18px; color: var(--muted); }
+    .rx-plan li { margin-bottom: 4px; }
+    .rx-price { color: var(--ink); font-weight: 700; }
+    .rx-trial-btn { margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--brand); color: var(--brand); font-weight: 600; font-size: 14px; text-decoration: none; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .rx-trial-btn:hover { background: var(--brand); color: #FFFFFF; }
+    @media (prefers-color-scheme: dark) {
+      .rx-trial-btn:hover { color: #0A0B0B; }
+    }
+
     .rx-noscript { padding: 24px; max-width: 60ch; margin: 0 auto; line-height: 1.5; }
+
+    .rx-faq { padding-top: 32px; padding-bottom: 36px; }
+    .rx-faq-list { width: 100%; }
+    .rx-faq h2 { font-size: 24px; letter-spacing: -0.015em; margin: 0 0 16px; }
+    .rx-faq details { border-top: 1px solid var(--border); padding: 4px 0; }
+    .rx-faq details:last-of-type { border-bottom: 1px solid var(--border); }
+    .rx-faq summary { cursor: pointer; font-weight: 600; padding: 12px 0; line-height: 1.4; min-height: 44px; display: flex; align-items: center; }
+    .rx-faq details p { margin: 0 0 14px; color: var(--muted); line-height: 1.55; max-width: 72ch; }
+
+    .rx-footer { border-top: 1px solid var(--border); padding-top: 24px; padding-bottom: 28px; font-size: 14px; color: var(--footer-ink); }
+    .rx-footer-inner { display: grid; gap: 12px; }
+    .rx-footer nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+    .rx-footer nav a { color: var(--ink); font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; padding: 6px 2px; }
+    .rx-footer p { margin: 0; line-height: 1.55; max-width: 82ch; }
+    .rx-footer p a { color: var(--ink); font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; }
 
     /* Boot shell: only shown when JavaScript runs; removed once Flutter mounts */
     #rx-boot-shell { display: none; }
@@ -119,51 +213,14 @@
       inset: 0;
       display: flex;
       flex-direction: column;
-      background: var(--canvas);
-      z-index: 9999;
-      transition: opacity 180ms ease-out;
-    }
-    .boot-header {
-      height: 57px;
-      border-bottom: 1px solid var(--border);
-      padding: 0 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 14px;
-      font-weight: 600;
-    }
-    .boot-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .boot-mark {
-      background: var(--brand);
-      color: #FFFFFF;
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 7px;
-      border-radius: 5px;
-      letter-spacing: 0.05em;
-    }
-    .boot-body {
-      flex: 1;
-      display: flex;
       align-items: center;
       justify-content: center;
-      flex-direction: column;
       gap: 12px;
-      padding: 24px;
-      text-align: center;
-    }
-    .boot-kicker {
-      font-family: var(--mono);
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      background: var(--canvas);
       color: var(--muted);
+      font-size: 14px;
+      z-index: 9999;
+      transition: opacity 180ms ease-out;
     }
     .boot-bar {
       width: 140px;
@@ -184,60 +241,199 @@
       0% { transform: translateX(-100%); }
       100% { transform: translateX(260%); }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .boot-bar::after { animation: none; width: 100%; }
+    }
   </style>
 </head>
 <body>
   <script>document.documentElement.classList.add('js');</script>
   <header class="rx-top">
-    <span>Rx Savings Watch</span>
-    <a href="https://dangling-dice-studios.com/">Dangling Dice Studios</a>
+    <div class="rx-wrap rx-top-inner">
+      <a class="rx-brand" href="/">Rx Savings Watch</a>
+      <nav class="rx-top-nav" aria-label="Primary">
+        <a class="rx-top-link" href="#pricing">Pricing</a>
+        <a class="rx-top-link" href="#faq">FAQs</a>
+        <a class="rx-top-cta" href="#rx-app">Open app</a>
+      </nav>
+    </div>
   </header>
   <main>
-    <section class="rx-landing" aria-labelledby="rxTitle">
-      <p class="rx-kicker">Medication tracker for caregivers</p>
-      <h1 id="rxTitle">Manage meds for everyone you care for</h1>
-      <p class="rx-lead">Keep each person&rsquo;s medications and reminders in one place, on Android or right here on the web.</p>
-      <ul class="rx-points">
-        <li><strong>A cabinet for each person.</strong> Separate medication lists and labeled reminders for parents, kids or anyone you look after.</li>
-        <li><strong>Know when a generic is really available.</strong> Alerts when a generic is both FDA-approved and stocked by pharmacies, plus drug shortage alerts.</li>
-        <li><strong>No account needed.</strong> Your medication list and reminders are saved on your device.</li>
-      </ul>
-      <div class="rx-cta">
-        <a href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_landing_hero" target="_blank" rel="noopener noreferrer">
-          <img src="google-play-badge.png" alt="Get it on Google Play" width="646" height="250">
-        </a>
-        <a class="rx-open" href="#rx-app">Or use the web app below</a>
+    <section class="rx-landing rx-wrap" id="rxHero" aria-labelledby="rxTitle">
+      <div class="rx-hero-bar">
+        <span>Medication tracker &amp; generic savings for caregivers — stored locally on this device.</span>
+        <button type="button" class="rx-hero-toggle" id="rxHeroExpand" aria-expanded="false">Show overview</button>
       </div>
-      <div class="rx-plan">
-        <h2>Caregiver Plus</h2>
-        <p><span class="rx-price">$2.99/month or $19.99/year</span>, with a 7-day free trial. Adds more family cabinets and priority generic and shortage alerts. The core tracker is free.</p>
+      <div class="rx-hero-full">
+        <p class="rx-eyebrow">Medication tracker &amp; generic savings for caregivers</p>
+        <h1 id="rxTitle">Manage meds and find real generic savings for everyone you care for</h1>
+        <p class="rx-lead">Keep each person&rsquo;s medications, dose reminders, and refill dates in one place &mdash; and compare cash prices, free pharmacy coupons, and FDA-verified generic launches.</p>
+        <ul class="rx-points">
+          <li><strong>Up to 12 cabinets free.</strong> Separate medication lists, dose reminders, and refill countdowns for parents, kids, or anyone you care for.</li>
+          <li><strong>Real generic launches &amp; savings.</strong> Alerts when a generic is FDA-approved and stocked by pharmacies, plus cash-pay and coupon price comparisons and FDA shortage alerts.</li>
+          <li><strong>No account needed.</strong> Your medication list and reminders stay on this device &mdash; never stored on our servers.</li>
+        </ul>
+        <div class="rx-cta">
+          <a class="rx-play" href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_landing_hero" target="_blank" rel="noopener noreferrer">
+            <img src="google-play-badge.png" alt="Get it on Google Play" width="646" height="250">
+          </a>
+        </div>
       </div>
-      <p class="rx-disclaimer"><strong>Not medical advice.</strong> Confirm changes with your pharmacist or prescriber.</p>
     </section>
 
-    <section id="rx-app" aria-label="Rx Savings Watch web app">
-      <noscript>
-        <div class="rx-noscript">
-          <p>The Rx Savings Watch web app needs JavaScript. You can also
-          <a href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_landing_noscript">get the Android app on Google Play</a>.</p>
+    <div class="rx-app-frame">
+      <section id="rx-app" aria-label="Rx Savings Watch web app">
+        <noscript>
+          <div class="rx-noscript">
+            <p>The Rx Savings Watch web app needs JavaScript. You can also
+            <a href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_landing_noscript">get the Android app on Google Play</a>.</p>
+          </div>
+        </noscript>
+        <div id="rx-boot-shell" role="status">
+          <span>Starting the web app&hellip;</span>
+          <div class="boot-bar" aria-hidden="true"></div>
         </div>
-      </noscript>
-      <div id="rx-boot-shell" aria-label="Starting the Rx Savings Watch web app">
-        <div class="boot-header">
-          <span class="boot-brand">
-            <span class="boot-mark">RX</span>
-            <span>Rx Savings Watch</span>
-          </span>
-          <span class="boot-kicker">Private &bull; Local-First</span>
+      </section>
+    </div>
+
+    <section class="rx-pricing rx-wrap" id="pricing" aria-labelledby="pricingTitle">
+      <h2 id="pricingTitle">Plans &amp; pricing</h2>
+      <div class="rx-plan-grid">
+        <div class="rx-plan">
+          <h3>Free</h3>
+          <p>Everything most families need, with no account required:</p>
+          <ul>
+            <li>Up to 12 separate family medication cabinets</li>
+            <li>Prescription &amp; OTC lists, dose reminders, and refill countdowns</li>
+            <li>Cash &amp; pharmacy coupon comparisons, FDA generic launch &amp; shortage alerts</li>
+          </ul>
         </div>
-        <div class="boot-body">
-          <div class="boot-kicker">Starting the web app</div>
-          <div class="boot-bar"></div>
+        <div class="rx-plan">
+          <h3>Caregiver Plus</h3>
+          <p><span class="rx-price">$2.99/month or $19.99/year</span> on Android, with a 7-day free trial.</p>
+          <ul>
+            <li>Unlimited family cabinets (beyond the 12 included free)</li>
+            <li>Priority generic launch &amp; FDA shortage alerts</li>
+            <li>Billed via Google Play &mdash; no Rx Savings Watch account needed</li>
+          </ul>
+          <a class="rx-trial-btn" href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_caregiver_plus_trial" target="_blank" rel="noopener noreferrer">Start 7-day free trial on Google Play</a>
         </div>
+      </div>
+    </section>
+
+    <!-- Keep in sync with the in-app FAQ sheet in lib/widgets/home_footer_section.dart (shown on Android). -->
+    <section class="rx-faq rx-wrap" id="faq" aria-labelledby="faqTitle">
+      <h2 id="faqTitle">Frequently asked questions</h2>
+      <div class="rx-faq-list">
+        <details>
+          <summary>How does Rx Savings Watch work?</summary>
+          <p>Add the medications you manage, for yourself or someone you care for, to a private cabinet. You can set daily dose reminders, track refill dates, see whether a lower-cost FDA-approved generic is available, compare cash and pharmacy coupon prices, and get alerts if a medication enters an FDA supply shortage.</p>
+        </details>
+        <details>
+          <summary>Can I manage medications for a parent, spouse, or family member?</summary>
+          <p>Yes. Create a separate, color-coded cabinet for each person, such as &ldquo;Mom&rdquo; or &ldquo;Dad.&rdquo; Each cabinet keeps its own prescriptions, OTC supplements, dose reminders, and refill dates. The free plan includes up to 12 cabinets; Caregiver Plus unlocks unlimited cabinets on Android.</p>
+        </details>
+        <details>
+          <summary>How do I track when a prescription needs a refill?</summary>
+          <p>When you add a prescription (or choose &ldquo;Track Refill&rdquo; on any card), enter the last filled date, the day supply (30, 60, or 90 days), and optionally how many refills remain. The app counts down the supply, highlights prescriptions due soon, warns you when 0 refills are left so you can contact the prescriber, and resets with one tap on &ldquo;Mark Refilled.&rdquo;</p>
+        </details>
+        <details>
+          <summary>Why don&rsquo;t I need an account? How do I move my list to another device?</summary>
+          <p>Your medication cabinet, reminders, and refill dates are stored only on your own device, never on our servers. Use &ldquo;Move to another device&rdquo; to scan a private QR code or copy a transfer link. The link keeps medication codes inside the # fragment, which browsers never send to any server.</p>
+        </details>
+        <details>
+          <summary>How does Caregiver Plus work &mdash; and restore on a new phone &mdash; without an account?</summary>
+          <p>Caregiver Plus is billed through Google Play on Android using an anonymous RevenueCat ID &mdash; we never ask for a login, name, or email. If you switch to a new Android phone, sign into the same Google Play account and tap &ldquo;Restore Purchases&rdquo; in Settings. Google Play verifies your subscription without ever uploading or linking your medication list.</p>
+        </details>
+        <details>
+          <summary>Do your pharmacy or Amazon affiliate links track me?</summary>
+          <p>We run zero ad networks, analytics SDKs, or cross-site trackers inside Rx Savings Watch. When you tap an outbound link to Amazon Pharmacy or a coupon partner, we send <code>Referrer-Policy: no-referrer</code> and attach no user ID, device ID, or medication history &mdash; only a generic partner referral tag so the pharmacy knows the click came from Rx Savings Watch. Once you leave our site, that external pharmacy&rsquo;s own privacy policy applies.</p>
+        </details>
+        <details>
+          <summary>How do you protect my medical privacy?</summary>
+          <p>No accounts, no cookies, no ad SDKs, and no behavioral analytics. To check for generic and shortage updates, the app sends public drug codes (RxCUIs) to our server without any name, account, or device ID; these lookups use POST bodies so drug names never appear in URL logs, and update checks add a few decoy common medications. You can erase all local data anytime in Settings. See the <a href="/privacy">privacy policy</a>.</p>
+        </details>
+        <details>
+          <summary>How do pharmacy coupons and cash prices work? Do I need insurance?</summary>
+          <p>On any medication page you can compare transparent cash pharmacies (like Cost Plus Drugs and Amazon Pharmacy) and free retail coupons (SingleCare, GoodRx, Optum Perks, and WellRx) with no account required. These are cash-pay discounts, not insurance, and can&rsquo;t be combined with Medicare, Medicaid, or commercial insurance, though they are sometimes lower than a copay.</p>
+        </details>
+        <details>
+          <summary>Can my pharmacist switch me to a generic automatically?</summary>
+          <p>For most FDA-approved small-molecule generics, your pharmacist can usually substitute the generic unless your doctor specified &ldquo;Dispense as Written.&rdquo; Certain brand-name or biologic medications need a new prescription. Each drug page has a doctor/pharmacist card you can show at your visit.</p>
+        </details>
+        <details>
+          <summary>How does the optional ZIP code work? Do you track my location?</summary>
+          <p>We never ask for GPS location or use geofencing. Entering a 5-digit ZIP code is optional and saved on your device. To show licensed pharmacies near you, the app sends only that ZIP (never your medication) to our server, which looks it up in the public CMS NPI Registry. The ZIP is not stored or linked to you.</p>
+        </details>
+        <details>
+          <summary>Why might my pharmacy&rsquo;s price differ from the estimate shown?</summary>
+          <p>Brand vs. generic cost estimates come from the federal CMS NADAC survey (what pharmacies pay to acquire a medication), not your insurance copay or retail markup. Use the cash and pharmacy price buttons on each medication page to check live out-of-pocket prices.</p>
+        </details>
+        <details>
+          <summary>Is Rx Savings Watch free? How is it supported?</summary>
+          <p>The core tracker &mdash; including up to 12 family cabinets, dose reminders, refill countdowns, price comparisons, and generic/shortage alerts &mdash; is free. Caregiver Plus ($2.99/month or $19.99/year on Android, 7-day free trial) unlocks unlimited cabinets and priority alerts. There are no ad networks or data selling. Some outbound pharmacy links earn Dangling Dice Studios a referral fee at no cost to you, and sponsored local pharmacies are clearly labeled.</p>
+        </details>
       </div>
     </section>
   </main>
+
+  <footer class="rx-footer">
+    <div class="rx-wrap rx-footer-inner">
+      <nav aria-label="Legal and support">
+        <ul>
+          <li><a href="#pricing">Pricing</a></li>
+          <li><a href="#faq">FAQs</a></li>
+          <li><a href="/medications">Medication guides</a></li>
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/privacy#health-information">Health data notice</a></li>
+          <li><a href="/terms">Terms</a></li>
+          <li><a href="/data-deletion">Data deletion</a></li>
+          <li><a href="/partners">For pharmacies &amp; clinics</a></li>
+          <li><a href="mailto:support@danglingdicestudios.com?subject=Rx%20Savings%20Watch%20Support">Contact</a></li>
+        </ul>
+      </nav>
+      <p>Independent app, not affiliated with the FDA, CMS, NIH, or any government agency. Drug data comes from public FDA, NLM and CMS sources. Informational only, not medical advice. As an Amazon Associate we earn from qualifying purchases.</p>
+      <p>&copy; 2026 <a href="https://dangling-dice-studios.com/">Dangling Dice Studios&trade;</a></p>
+    </div>
+  </footer>
   <script>
+    (function () {
+      var hasSaved = false;
+      try {
+        var raw = localStorage.getItem('flutter.rx_savings_cabinets_v2');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+          hasSaved = Array.isArray(parsed) && parsed.some(function (c) {
+            return (c && Array.isArray(c.drugs) && c.drugs.length > 0) ||
+                   (c && Array.isArray(c.supplements) && c.supplements.length > 0);
+          });
+        }
+      } catch (_) {}
+      var appEl = document.getElementById('rx-app');
+      if (hasSaved) {
+        var hero = document.getElementById('rxHero');
+        var btn = document.getElementById('rxHeroExpand');
+        if (hero && btn) {
+          hero.classList.add('rx-collapsed');
+          btn.addEventListener('click', function () {
+            hero.classList.remove('rx-collapsed');
+            btn.setAttribute('aria-expanded', 'true');
+          });
+        }
+      }
+      // Must match `MediaQuery.sizeOf(context).width >= 960` in lib/screens/home_screen.dart.
+      // clientWidth is the panel's inner width, the same size Flutter lays out in. Changing
+      // the height never changes the width, so this can't loop. Without ResizeObserver the
+      // panel keeps the full-height layout, which works for both app layouts.
+      if (appEl && window.ResizeObserver) {
+        var syncWide = function () {
+          appEl.classList.toggle('rx-app-wide', appEl.clientWidth >= 960);
+        };
+        syncWide();
+        new ResizeObserver(syncWide).observe(appEl);
+      }
+    })();
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('rx-boot-shell');
       if (el) {

@@ -1,0 +1,2 @@
+id,category,query,issue,expected,actual
+T07,typo_resilience,atorvastin,search_miss,"match=['atorvastatin', 'lipitor'], gen=None","top1=NONE, gen=N/A"

@@ -11,9 +11,12 @@
  */
 
 const { recordIngestionRun } = require('./index');
+const { matchesDrugFormAndConcentration } = require('../detector/rules');
 
 const FETCH_TIMEOUT_MS = 12000;
 let cachedNadacDatasetId = null;
+let cachedNadacDatasetFetchedAt = 0;
+const NADAC_DATASET_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (auto-rolls over on new calendar year)
 
 async function fetchJsonSafe(url) {
   try {
@@ -177,8 +180,27 @@ function extractRxNormBrand(name) {
   return m ? m[1].trim().toLowerCase() : null;
 }
 
+const RXNORM_ER_CONCEPT_REGEX = /\b(extended release|sustained release|controlled release|24 hr|16 hr|12 hr)\b/i;
+const RXNORM_DR_CONCEPT_REGEX = /\b(delayed release|enteric coated)\b/i;
+const RXNORM_ODT_CONCEPT_REGEX = /\b(disintegrating oral tablet|orally disintegrating|odt)\b/i;
+const BRAND_ER_REQUEST_REGEX = /\b(xr|er|cr|xl|la|sr|cd|extended|sustained|controlled|24hr)\b/i;
+const BRAND_DR_REQUEST_REGEX = /\b(dr|ec|delayed|enteric)\b/i;
+const BRAND_ODT_REQUEST_REGEX = /\b(odt|solutab|disintegrating)\b/i;
+
+function extractRxNormDosageForm(fullName) {
+  if (!fullName) return null;
+  if (RXNORM_ODT_CONCEPT_REGEX.test(fullName)) {
+    return 'orally disintegrating tablet';
+  }
+  const m = String(fullName).match(
+    /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Oral Tablet|Oral Capsule)\b/i
+  );
+  return m ? m[1].toLowerCase() : null;
+}
+
 /**
- * Filter an RxNorm conceptProperties list by exact brand (when provided) and exact ingredient multiplicity.
+ * Filter an RxNorm conceptProperties list by exact brand (when provided), release class
+ * (ER vs DR vs ODT vs IR — never interchangeable), and exact ingredient multiplicity.
  */
 function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients = [] } = {}) {
   if (!Array.isArray(concepts) || concepts.length === 0) return [];
@@ -186,6 +208,37 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   const expectedIsMixedAmp = isMixedAmphetamineSet(expected);
   const expectedIsCombo = expected.length > 1 && !expectedIsMixedAmp;
   const brandLower = brandName ? brandName.trim().toLowerCase() : null;
+  const requestedOdt = Boolean(brandName && BRAND_ODT_REQUEST_REGEX.test(brandName));
+  const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
+  const requestedDr = Boolean(!requestedEr && brandName && BRAND_DR_REQUEST_REGEX.test(brandName));
+
+  const preferRelease = (list) => {
+    if (list.length <= 1) return list;
+    if (requestedOdt) {
+      const odtOnly = list.filter(p => RXNORM_ODT_CONCEPT_REGEX.test(p.name || ''));
+      return odtOnly.length > 0 ? odtOnly : list;
+    }
+    if (requestedEr) {
+      const erOnly = list.filter(p => RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
+      return erOnly.length > 0 ? erOnly : list;
+    }
+    if (requestedDr) {
+      const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
+      return drOnly.length > 0 ? drOnly : list;
+    }
+    // Plain request (no ER/DR/ODT suffix): prefer standard IR first (excluding ODT),
+    // then standard DR (e.g. Prevacid -> Delayed Release Oral Capsule, Depakote -> Delayed Release Oral Tablet),
+    // before ODT or ER.
+    const irOnly = list.filter(p =>
+      !RXNORM_ER_CONCEPT_REGEX.test(p.name || '') &&
+      !RXNORM_DR_CONCEPT_REGEX.test(p.name || '') &&
+      !RXNORM_ODT_CONCEPT_REGEX.test(p.name || '')
+    );
+    if (irOnly.length > 0) return irOnly;
+    const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
+    if (drOnly.length > 0) return drOnly;
+    return list;
+  };
 
   const matchesMultiplicity = (prop) => {
     if (expected.length === 0 || expectedIsMixedAmp) return true;
@@ -203,15 +256,15 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
     const exactBrandAndIng = concepts.filter(
       p => extractRxNormBrand(p.name) === brandLower && matchesMultiplicity(p)
     );
-    if (exactBrandAndIng.length > 0) return exactBrandAndIng;
+    if (exactBrandAndIng.length > 0) return preferRelease(exactBrandAndIng);
 
     const exactBrand = concepts.filter(p => extractRxNormBrand(p.name) === brandLower);
-    if (exactBrand.length > 0) return exactBrand;
+    if (exactBrand.length > 0) return preferRelease(exactBrand);
   }
 
   // 2. Otherwise enforce exact ingredient multiplicity & stems
   const byIng = concepts.filter(matchesMultiplicity);
-  return byIng.length > 0 ? byIng : [];
+  return byIng.length > 0 ? preferRelease(byIng) : [];
 }
 
 /**
@@ -254,13 +307,12 @@ async function fetchRxNormConcept(brandName, genericName, expectedIngredients = 
 
       const fullName = prop.name || '';
       const strengthMatch = fullName.match(/\b(\d+(?:\.\d+)?\s*(?:MG|MCG|ML|G|%|UNT)(?:\s*\/\s*\d+(?:\.\d+)?\s*(?:ML|MG|ACTUAT))?)\b/i);
-      const formMatch = fullName.match(/\b(Oral Tablet|Oral Capsule|Injectable Solution|Auto-Injector|Subcutaneous Solution|Ophthalmic Solution|Inhalation Powder|Metered Dose Inhaler|Delayed Release Oral Capsule|Extended Release Oral Tablet)\b/i);
       return {
         rxcui: String(prop.rxcui),
         name: fullName,
         tty,
         strength: strengthMatch ? strengthMatch[1].toLowerCase() : null,
-        dosage_form: formMatch ? formMatch[1].toLowerCase() : null,
+        dosage_form: extractRxNormDosageForm(fullName),
       };
     }
   }
@@ -363,9 +415,18 @@ async function fetchDrugsAtFda(genericName, brandName, drugType = 'small_molecul
       // FDA Orange Book Rule:
       // - If the reference brand NDA is ACTIVELY marketed and has NO TE code (e.g. Jornay PM, Ozempic, Jardiance),
       //   ZERO therapeutically equivalent generics exist -> return strictly [refNda] (Brand Name Only).
-      // - If the entire reference brand NDA is DISCONTINUED (e.g. Glucophage, Prinivil, Prilosec), FDA removes
-      //   the brand's TE code when moving it to the Discontinued Section, so fall through to Step B to fetch active generic ANDAs.
-      if (teCodes.length === 0 && !isEntireBrandDiscontinued) {
+      // - If the entire reference brand NDA is DISCONTINUED (e.g. Glucophage, Prinivil), OR another NDA for the
+      //   same brand is discontinued/OTC (e.g. Prilosec has active pediatric suspension NDA022056 alongside
+      //   discontinued/OTC Prilosec NDA019810/NDA021229 with approved ANDAs), fall through to Step B to fetch active generic ANDAs.
+      const hasDiscontinuedOrOtcSibling = ndaCandidates.some(a => {
+        if (a.application_number === refNda.application_number) return false;
+        const prods = a.products || [];
+        return prods.length > 0 && prods.every(p => {
+          const ms = (p.marketing_status || '').toLowerCase();
+          return ms === 'discontinued' || ms === 'over-the-counter';
+        });
+      });
+      if (teCodes.length === 0 && !isEntireBrandDiscontinued && !hasDiscontinuedOrOtcSibling) {
         return [refNda];
       }
 
@@ -489,60 +550,336 @@ async function fetchOpenFdaNdcs(genericName, expectedIngredients = null) {
  * 4. CMS Medicaid NADAC: Auto-discover latest yearly NADAC dataset UUID and query prices.
  */
 async function getLatestNadacDatasetId() {
-  if (cachedNadacDatasetId) return cachedNadacDatasetId;
+  if (cachedNadacDatasetId && (Date.now() - cachedNadacDatasetFetchedAt) < NADAC_DATASET_CACHE_TTL_MS) {
+    return cachedNadacDatasetId;
+  }
   const items = await fetchJsonSafe('https://data.medicaid.gov/api/1/metastore/schemas/dataset/items');
-  if (!Array.isArray(items)) return null;
+  if (!Array.isArray(items)) return cachedNadacDatasetId;
   const nadacs = items
     .filter(i => i.title && i.title.includes('NADAC (National Average Drug Acquisition Cost)'))
     .sort((a, b) => b.title.localeCompare(a.title));
   if (nadacs[0]?.identifier) {
     cachedNadacDatasetId = nadacs[0].identifier;
+    cachedNadacDatasetFetchedAt = Date.now();
     return cachedNadacDatasetId;
   }
-  return null;
+  return cachedNadacDatasetId;
+}
+
+// Policy toggle: whether a CMS NADAC row with a different/absent salt of the same active
+// moiety (e.g. plain "OMEPRAZOLE DR 20 MG CAPSULE" for "omeprazole magnesium" / Prilosec)
+// should match. Flip to false to require matching magnesium/salt when expected specifies one.
+const ALLOW_DIFFERENT_SALT_FOR_NADAC = true;
+
+// CMS NADAC abbreviated salt & dosage/release/device modifiers that appear before the numeric strength.
+const NADAC_ABBREV_MODIFIER_REGEX = /\b(dr|er|xr|sr|cr|la|xl|cd|ec|ir|ds|ss|hfa|odt|otc|iv|im|sc|sq|sl|inj|tab|tabs|tablet|cap|caps|capsule|sol|soln|susp|syr|oint|crm|gel|lot|pat|pen|vl|vial|spr|inh|powd|pkt|chw|loz|supp|drops|brand|oral|topical|ophth|otic|nasal|mcr|macrocrystalline|flexpen|penfill|kwikpen|solostar|flextouch|max|solo|u300|u200|u100|jr|mag|succ|succnt|hbr|tart|besyl|pot|sod|calc|sulf|sul|phos|fum|mal|acet|citr|brom|chlor|oxal|mesyl|hyc|hyclate|hydrobromide|oxalate|hemifumarate|succinate|fumarate|maleate|besylate|tartrate|mesylate|calcium|magnesium|sodium|potassium|hydrochloride|dihydrochloride|hcl|sulfate|phosphate|acetate|citrate)\b/gi;
+
+// Leading OTC store-brand / pediatric prefixes that CMS NADAC prepends before the drug name.
+const NADAC_LEADING_PREFIX_REGEX = /^(?:gnp|gs|ft|qc|hm|sm|ra|eq|sb|cvs|walgreens|children|childrens|child|infant|infants|adult|adults)\s+/i;
+
+// Non-ingredient dosage/crystal-form phrases that can appear in drugs.generic_name
+// (e.g. "clonidine transdermal system", "nitrofurantoin monohydrate/macrocrystalline").
+const EXPECTED_FORM_PHRASE_REGEX = /\b(?:monohydrate\s*\/\s*macrocrystalline|macrocrystalline|transdermal(?:\s+system)?)\b/gi;
+
+function normalizeNadacPart(part) {
+  if (!part) return '';
+  let s = String(part)
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  while (NADAC_LEADING_PREFIX_REGEX.test(s)) {
+    s = s.replace(NADAC_LEADING_PREFIX_REGEX, '').trim();
+  }
+  s = s
+    .replace(/\bhctz\b/g, 'hydrochlorothiazide')
+    .replace(/\btmp\b/g, 'trimethoprim')
+    .replace(/\bamox\b/g, 'amoxicillin')
+    .replace(/\bclav\b/g, 'clavulanate')
+    .replace(/\batorvast\b/g, 'atorvastatin')
+    .replace(/\bdextroamph(?:et)?\b/g, 'dextroamphetamine')
+    .replace(/\bdextroamp\b/g, 'dextroamphetamine')
+    .replace(/\bamphet\b/g, 'amphetamine')
+    .replace(NADAC_ABBREV_MODIFIER_REGEX, ' ')
+    .replace(SALT_SUFFIX_REGEX, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s;
+}
+
+function parseExpectedForNadac(expectedIngredients) {
+  if (!expectedIngredients) return [];
+  if (Array.isArray(expectedIngredients)) {
+    return parseExpectedIngredients(
+      expectedIngredients.map(x => String(x || '').replace(EXPECTED_FORM_PHRASE_REGEX, ' '))
+    );
+  }
+  const cleaned = String(expectedIngredients).replace(EXPECTED_FORM_PHRASE_REGEX, ' ');
+  return parseExpectedIngredients(cleaned);
 }
 
 /**
- * Check whether a CMS NADAC ndc_description matches the expected single vs multi-ingredient profile.
+ * Check whether a CMS NADAC ndc_description matches the expected active ingredient(s) by
+ * whole-ingredient name equality after salt/form removal (never substring matching).
  * CMS NADAC formats combination drugs with a hyphen between ingredient names before the strength,
  * e.g. "DUTASTERIDE-TAMSULOSIN 0.5-0.4", "LISINOPRIL-HCTZ 20-12.5 MG", "SITAGLIPTIN-METFORMIN 50-500".
  */
-function matchesNadacIngredientProfile(ndcDescription, expectedIngredients, isBrandQuery = false) {
-  if (isBrandQuery) return true;
-  const expected = parseExpectedIngredients(expectedIngredients);
-  if (expected.length === 0 || isMixedAmphetamineSet(expected)) return true;
-
+function matchesNadacIngredientProfile(
+  ndcDescription,
+  expectedIngredients,
+  isBrandQuery = false,
+  options = {}
+) {
   const desc = String(ndcDescription || '').toUpperCase().trim();
   if (!desc) return false;
 
-  // Portion of the description before the first numeric strength token
-  const namePart = desc.split(/\s+\d/)[0] || desc;
-  const looksLikeCombo = /[A-Z]{3,}-[A-Z]{3,}/.test(namePart) || namePart.includes('/');
+  // Enforce unified form-aware & insulin concentration rule for both brand and generic rows
+  if (options.drug && !matchesDrugFormAndConcentration(desc, options.drug, { isBrandRow: isBrandQuery })) {
+    return false;
+  }
 
-  if (expected.length === 1) {
-    // Reject combination NADAC rows (e.g. DUTASTERIDE-TAMSULOSIN) for single-ingredient drugs!
-    if (looksLikeCombo) return false;
+  if (isBrandQuery) {
+    // Brand queries must still match the expected brand name (blocks e.g. AFREZZA under Lantus/Humalog)
+    const brandName = String(options.brandName || options.drug?.brand_name || '').trim();
+    if (brandName) {
+      const brandLead = brandName.toUpperCase().split(/[\s\-]+/)[0];
+      if (brandLead.length >= 3) {
+        const escaped = brandLead.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (!new RegExp(`\\b${escaped}\\b`).test(desc)) return false;
+      }
+    }
     return true;
   }
 
-  // For multi-ingredient drugs, require at least 2 ingredient stems (or combo separator) to match
-  const matchedStems = expected.filter(ing => {
-    const stem = ing.split(/[\s\-]+/)[0].toUpperCase();
-    if (stem === 'HYDROCHLOROTHIAZIDE' && /\bHCTZ\b/.test(desc)) return true;
-    return stem.length >= 4 && desc.includes(stem.slice(0, Math.min(stem.length, 6)));
-  });
-  return matchedStems.length >= Math.min(expected.length, 2);
+  const allowDifferentSalt = options.allowDifferentSalt !== undefined
+    ? Boolean(options.allowDifferentSalt)
+    : ALLOW_DIFFERENT_SALT_FOR_NADAC;
+
+  const expected = parseExpectedForNadac(expectedIngredients);
+  if (expected.length === 0) return true;
+
+  // Portion of the description before the first numeric strength token
+  let namePart = desc.split(/\s+\d/)[0] || desc;
+
+  if (isMixedAmphetamineSet(expected)) {
+    const parts = namePart.split(/[-\/]/).map(normalizeNadacPart).filter(Boolean);
+    return isMixedAmphetamineSet(parts);
+  }
+
+  // FDA 4-letter biosimilar suffixes (e.g. "INSULIN GLARGINE-YFGN", "ADALIMUMAB-ADBM")
+  // are NOT combination drugs. Strip the 4-letter suffix for biologic/insulin products
+  // before checking looksLikeCombo so real biosimilars match their reference moiety.
+  const isBiologicExpected = options.drug?.drug_type === 'biologic'
+    || (expected.length === 1 && /\b(?:insulin|mab|cept|grastim|poetin|tropin|plase|kinra|feron|lukin)\b/i.test(expected[0]));
+  if (isBiologicExpected && expected.length === 1) {
+    namePart = namePart.replace(/-(?!(?:HCTZ|APAP)\b)[A-Z]{4}\b/g, '');
+  }
+
+  const looksLikeCombo = /[A-Z]{3,}-[A-Z]{3,}/.test(namePart) || namePart.includes('/');
+
+  if (expected.length === 1) {
+    // Reject combination NADAC rows (e.g. DUTASTERIDE-TAMSULOSIN) for single-ingredient drugs
+    if (looksLikeCombo) return false;
+    const candBase = normalizeNadacPart(namePart);
+    if (!candBase || candBase !== expected[0]) return false;
+
+    if (!allowDifferentSalt && typeof expectedIngredients === 'string') {
+      const expLower = expectedIngredients.toLowerCase();
+      if (/\bmagnesium\b/.test(expLower) && !/\b(mag|magnesium)\b/i.test(namePart)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Multi-ingredient drugs: split on combo delimiter and require exact 1-to-1 whole-name match
+  if (!looksLikeCombo) return false;
+  const candParts = [...new Set(namePart.split(/[-\/]/).map(normalizeNadacPart).filter(Boolean))].sort();
+  if (candParts.length !== expected.length) return false;
+  return expected.every((exp, i) => candParts[i] === exp);
 }
 
-async function fetchCmsNadacPrices(searchKeyword, expectedIngredients = null, isBrandQuery = false) {
+const NADAC_SALT_PREFIX_MAP = {
+  tartrate: 'TART',
+  succinate: 'SUCC',
+  fumarate: 'FUM',
+  maleate: 'MAL',
+  besylate: 'BESYL',
+  mesylate: 'MESYL',
+  magnesium: 'MAG',
+  sodium: 'SOD',
+  potassium: 'POT',
+  calcium: 'CALC',
+  sulfate: 'SULF',
+  phosphate: 'PHOS',
+  acetate: 'ACET',
+  citrate: 'CITR',
+  oxalate: 'OXAL',
+  hyclate: 'HYC',
+  hydrobromide: 'HBR',
+  valerate: 'VAL',
+  propionate: 'PROP',
+};
+
+const NADAC_ER_HINT_REGEX = /\b(ER|XR|XL|SR|CR|LA|CD|ER24|EXTENDED|SUSTAINED|CONTROLLED|PROLONGED|24HR|12HR)\b/i;
+
+/**
+ * Build prioritized CMS NADAC LIKE query patterns to avoid limit=100 crowd-out
+ * when a drug's first word is dominated by another form, salt, or moiety
+ * (e.g. "INSULIN" -> "INSULIN GLARGINE", "METOPROLOL" -> "METOPROLOL%TART",
+ * "METHYLPHENIDATE" -> "METHYLPHENIDATE%ER").
+ */
+function buildNadacQueryTokens(searchKeyword, expectedIngredients = null, isBrandQuery = false, options = {}) {
+  const tokens = [];
+  const add = (pattern) => {
+    if (pattern && !tokens.includes(pattern)) tokens.push(pattern);
+  };
+
+  const upperKeyword = String(searchKeyword || '').toUpperCase().trim();
+  const words = upperKeyword.replace(/[^A-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  const firstWord = words[0];
+  if (!firstWord) return [];
+
+  if (isBrandQuery) {
+    if (words.length >= 2) {
+      add(`%${words.slice(0, 2).join(' ')}%`);
+    }
+    add(`%${firstWord}%`);
+    return tokens;
+  }
+
+  const expectedParsed = parseExpectedForNadac(expectedIngredients);
+  const drug = options.drug || {};
+  const isEr = NADAC_ER_HINT_REGEX.test(`${drug.brand_name || ''} ${drug.dosage_form || ''}`);
+  const isDr = !isEr && /\b(DR|EC|DELAYED|ENTERIC)\b/i.test(`${drug.brand_name || ''} ${drug.dosage_form || ''}`);
+
+  // 1. Mixed-salt amphetamines (Adderall XR / Mydayis)
+  if (isMixedAmphetamineSet(expectedParsed)) {
+    if (isEr) add('%DEXTROAMP%AMPHET%ER%');
+    add('%DEXTROAMP%AMPHET%');
+    return tokens;
+  }
+
+  // 2. Multi-ingredient combos (preserve clinical order + handle CMS NADAC abbreviations/truncation
+  //    such as AMLODIPINE-ATORVAST, LOSARTAN-HYDROCHLOROTHIAZIDE, AMOX-CLAV, SULFAMETHOXAZOLE-TMP)
+  if (expectedParsed.length >= 2) {
+    const COMBO_ABBREV = {
+      HYDROCHLOROTHIAZIDE: 'HCTZ',
+      TRIMETHOPRIM: 'TMP',
+      AMOXICILLIN: 'AMOX',
+      CLAVULANATE: 'CLAV',
+    };
+    const rawOrdered = String(searchKeyword || '')
+      .split(/\s+and\s+|[,\/]/i)
+      .map(p => p.trim().toUpperCase().replace(/[^A-Z0-9\s]/g, ' ').split(/\s+/)[0])
+      .filter(Boolean);
+    const w1 = rawOrdered[0] || expectedParsed[0].split(' ')[0].toUpperCase();
+    const w2 = rawOrdered[1] || expectedParsed[1].split(' ')[0].toUpperCase();
+    if (w1 && w2) {
+      const p1 = w1.slice(0, 6);
+      const p2 = w2.slice(0, 5);
+      const a1 = COMBO_ABBREV[w1] || p1;
+      const a2 = COMBO_ABBREV[w2] || p2;
+      if (isEr) {
+        add(`%${p1}%${p2}%ER%`);
+        if (a1 !== p1 || a2 !== p2) add(`%${a1}%${a2}%ER%`);
+      }
+      add(`%${p1}%${p2}%`);
+      if (a1 !== p1 || a2 !== p2) add(`%${a1}%${a2}%`);
+    }
+  }
+
+  // 3. Multi-word single active moiety (e.g. "INSULIN GLARGINE", "INSULIN LISPRO")
+  if (expectedParsed.length === 1 && expectedParsed[0].includes(' ')) {
+    const fullMoiety = expectedParsed[0].toUpperCase();
+    add(`%${fullMoiety}%`);
+  }
+
+  // 3b. DR drugs (e.g. Prilosec = omeprazole magnesium DR): prefix-anchored "OMEPRAZOLE%DR%"
+  // avoids prefix-superstring crowd-out (ESOMEPRAZOLE) and fetches plain OMEPRAZOLE DR capsules
+  // alongside OMEPRAZOLE MAG DR when ALLOW_DIFFERENT_SALT_FOR_NADAC is true.
+  if (isDr && expectedParsed.length === 1) {
+    add(`${firstWord}%DR%`);
+  }
+
+  // 4. Salt-narrowed token when generic_name specifies a non-HCl salt (e.g. metoprolol tartrate -> %METOPROLOL%TART%)
+  let saltPrefix = null;
+  for (let i = 1; i < words.length; i++) {
+    const mapped = NADAC_SALT_PREFIX_MAP[words[i].toLowerCase()];
+    if (mapped) {
+      saltPrefix = mapped;
+      break;
+    }
+  }
+  if (saltPrefix) {
+    if (isEr) add(`%${firstWord}%${saltPrefix}%ER%`);
+    add(`%${firstWord}%${saltPrefix}%`);
+  }
+
+  // 5. ER-narrowed token when the drug is extended-release (e.g. Concerta -> %METHYLPHENIDATE%ER%)
+  if (isEr) {
+    add(`%${firstWord}%ER%`);
+    const brandSuffix = String(drug.brand_name || '').toUpperCase().match(/\b(XL|XR|CD|LA|SR|CR)\b/);
+    if (brandSuffix && brandSuffix[1] !== 'ER') {
+      add(`%${firstWord}%${brandSuffix[1]}%`);
+    }
+  }
+
+  // 6. Base fallback (prefix-anchored first to avoid prefix-superstring crowd-out, then contains)
+  add(`${firstWord}%`);
+  add(`%${firstWord}%`);
+  return tokens;
+}
+
+async function fetchCmsNadacPrices(searchKeyword, expectedIngredients = null, isBrandQuery = false, options = {}) {
   const datasetId = await getLatestNadacDatasetId();
   if (!datasetId) return [];
-  const token = encodeURIComponent(`%${searchKeyword.toUpperCase().split(' ')[0]}%`);
-  const url = `https://data.medicaid.gov/api/1/datastore/query/${datasetId}/0?limit=30&conditions[0][property]=ndc_description&conditions[0][value]=${token}&conditions[0][operator]=LIKE`;
-  const data = await fetchJsonSafe(url);
-  const rows = data?.results || [];
-  if (!expectedIngredients || isBrandQuery) return rows;
-  return rows.filter(r => matchesNadacIngredientProfile(r.ndc_description, expectedIngredients, false));
+
+  const tokens = buildNadacQueryTokens(searchKeyword, expectedIngredients, isBrandQuery, options);
+  if (tokens.length === 0) return [];
+
+  const MIN_MATCHES = 5;
+  const MAX_REQUESTS = 4;
+  const matched = [];
+  const seenNdc = new Set();
+  let requestsMade = 0;
+
+  for (const likePattern of tokens) {
+    if (matched.length >= MIN_MATCHES || requestsMade >= MAX_REQUESTS) break;
+    const encodedToken = encodeURIComponent(likePattern);
+
+    for (let offset = 0; offset <= 200; offset += 100) {
+      if (matched.length >= MIN_MATCHES || requestsMade >= MAX_REQUESTS) break;
+      requestsMade++;
+      // Sort newest-first so we always get the latest weekly CMS NADAC survey (not Jan 1 rows)
+      // and fetch up to 100 rows per page so multi-strength drugs retain coverage across strengths.
+      const url = `https://data.medicaid.gov/api/1/datastore/query/${datasetId}/0?limit=100&offset=${offset}`
+        + `&conditions[0][property]=ndc_description&conditions[0][value]=${encodedToken}&conditions[0][operator]=LIKE`
+        + `&sorts[0][property]=as_of_date&sorts[0][order]=desc`
+        + `&sorts[1][property]=effective_date&sorts[1][order]=desc`;
+      const data = await fetchJsonSafe(url);
+      const rows = data?.results || [];
+
+      const surviving = (!expectedIngredients && !isBrandQuery)
+        ? rows
+        : rows.filter(r => matchesNadacIngredientProfile(r.ndc_description, expectedIngredients, isBrandQuery, options));
+
+      for (const row of surviving) {
+        const key = row.ndc || `${row.ndc_description}|${row.effective_date || ''}`;
+        if (!seenNdc.has(key)) {
+          seenNdc.add(key);
+          matched.push(row);
+        }
+      }
+
+      // Only page further when the page was full (100 rows) — meaning CMS truncated results
+      // and crowd-out may have pushed matching rows onto later pages.
+      if (rows.length < 100) break;
+    }
+  }
+
+  return matched;
 }
 
 /**
@@ -597,7 +934,7 @@ async function ingestLiveDrug(db, seed) {
     ON CONFLICT(rxcui) DO UPDATE SET
       brand_name = COALESCE(excluded.brand_name, drugs.brand_name),
       generic_name = excluded.generic_name,
-      dosage_form = COALESCE(drugs.dosage_form, excluded.dosage_form),
+      dosage_form = COALESCE(excluded.dosage_form, drugs.dosage_form),
       strength = COALESCE(excluded.strength, drugs.strength),
       dosage_options = COALESCE(excluded.dosage_options, drugs.dosage_options),
       reference_brands = COALESCE(excluded.reference_brands, drugs.reference_brands),
@@ -620,7 +957,10 @@ async function ingestLiveDrug(db, seed) {
 
   // Fetch FDA Drugs@FDA first so we know if this brand has an approved TE-rated generic
   const fdaApps = await fetchDrugsAtFda(genericName, brandName, drugType, expectedIngredients);
-  const hasFdaApprovedGeneric = fdaApps.some(app => {
+  const hasExistingApprovedGeneric = Boolean(
+    db.prepare('SELECT 1 FROM generic_status WHERE drug_id = ? AND is_approved_generic = 1 LIMIT 1').get(drugId)
+  );
+  const hasFdaApprovedGeneric = hasExistingApprovedGeneric || fdaApps.some(app => {
     const appNo = app.application_number || '';
     if (appNo.startsWith('ANDA')) return true;
     if (appNo.startsWith('BLA') && drugType === 'biologic') {
@@ -631,14 +971,23 @@ async function ingestLiveDrug(db, seed) {
     return false;
   });
 
+  const resolvedDosageForm = seed.dosage_form || rxConcept?.dosage_form || existing?.dosage_form || null;
+  const nadacDrugCtx = {
+    brand_name: brandName || null,
+    generic_name: genericName,
+    dosage_form: resolvedDosageForm,
+    strength: existing?.strength || seed.strength || rxConcept?.strength || null,
+    drug_type: drugType,
+  };
+
   // For brand-only formulations (no TE-rated generic, e.g. Jornay PM), only pull brand NDCs/pricing
   // so generic NDCs from OTHER brands sharing the same ingredient (e.g. Ritalin/Concerta) never pollute this drug!
   const [ndcRows, nadacGenericRows, nadacBrandRows, dailyMedRows, rxIngredients] = await Promise.all([
     hasFdaApprovedGeneric
       ? fetchOpenFdaNdcs(genericName, expectedIngredients)
       : (brandName ? fetchJsonSafe(`https://api.fda.gov/drug/ndc.json?search=finished:true+AND+brand_name:${encodeURIComponent(`"${brandName}"`)}&limit=25`).then(d => d?.results || []) : Promise.resolve([])),
-    hasFdaApprovedGeneric ? fetchCmsNadacPrices(genericName, expectedIngredients, false) : Promise.resolve([]),
-    brandName ? fetchCmsNadacPrices(brandName, expectedIngredients, true) : Promise.resolve([]),
+    hasFdaApprovedGeneric ? fetchCmsNadacPrices(genericName, expectedIngredients, false, { drug: nadacDrugCtx }) : Promise.resolve([]),
+    brandName ? fetchCmsNadacPrices(brandName, expectedIngredients, true, { drug: nadacDrugCtx, brandName }) : Promise.resolve([]),
     fetchDailyMedSpls(brandName || genericName),
     fetchRxNormIngredients(rxcui),
   ]);
@@ -725,12 +1074,13 @@ async function ingestLiveDrug(db, seed) {
   // Step 3: Persist OpenFDA NDC Directory (finished commercial products with expiration dates)
   const upsertNdc = db.prepare(`
     INSERT INTO market_availability (
-      drug_id, source, ndc, labeler_name, marketing_category,
+      drug_id, source, ndc, labeler_name, marketing_category, application_number,
       marketing_start_date, marketing_end_date, is_commercialized, package_description, updated_at
-    ) VALUES (?, 'openfda_ndc', ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ) VALUES (?, 'openfda_ndc', ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(drug_id, ndc, source) DO UPDATE SET
       labeler_name = excluded.labeler_name,
       marketing_category = excluded.marketing_category,
+      application_number = excluded.application_number,
       marketing_start_date = COALESCE(excluded.marketing_start_date, market_availability.marketing_start_date),
       marketing_end_date = excluded.marketing_end_date,
       is_commercialized = excluded.is_commercialized,
@@ -777,6 +1127,7 @@ async function ingestLiveDrug(db, seed) {
       ndc,
       item.labeler_name || null,
       normCat,
+      item.application_number || null,
       formatFdaDate(item.marketing_start_date),
       formatFdaDate(item.marketing_expiration_date),
       isCommercialFlag,
@@ -1296,6 +1647,57 @@ function extractCleanStrengths(ndcResults, rxConcepts = []) {
 }
 
 /**
+ * Check whether an OpenFDA NDC record matches expectedIngredients.
+ * - Handles kit/auto-injector BLA rows whose active_ingredients array is omitted
+ *   by falling back to parseExpectedIngredients(record.generic_name) (e.g. Humira).
+ * - Accepts an exact Rx NDA/BLA brand match (e.g. Depakote = Divalproex Sodium)
+ *   even when RxNorm's IN relation collapses a prodrug/coordination compound to its
+ *   base ion (valproate), while still rejecting non-exact combo brands (Micardis HCT).
+ */
+function ndcRecordMatchesExpected(record, expectedIngredients, cleanLower = null) {
+  if (!record) return false;
+  const expected = Array.isArray(expectedIngredients)
+    ? expectedIngredients
+    : parseExpectedIngredients(expectedIngredients);
+  if (expected.length === 0) return true;
+
+  const candIngs = Array.isArray(record.active_ingredients) && record.active_ingredients.length > 0
+    ? record.active_ingredients
+    : parseExpectedIngredients(record.generic_name);
+
+  if (matchesExpectedIngredients(candIngs, expected)) return true;
+
+  const isRx = (record.product_type || '').toUpperCase().includes('PRESCRIPTION');
+  const isNdaOrBla = record.marketing_category === 'NDA' || record.marketing_category === 'BLA';
+  const isExactBrand = Boolean(cleanLower && (record.brand_name || '').trim().toLowerCase() === cleanLower);
+  if (isRx && isNdaOrBla && isExactBrand && candIngs.length > 0) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolve canonical drugs.generic_name from the selected primary OpenFDA NDC record.
+ * Strips FDA 4-letter biosimilar suffixes (e.g. "adalimumab-bwwd") when resolving a
+ * reference biologic brand (e.g. "Humira") that fell back to a biosimilar listing,
+ * while preserving the suffix when the user explicitly queried a biosimilar brand ("Hadlima").
+ */
+function resolveCanonicalGenericName(primary, { drugType = 'small_molecule', expectedIngredients = [], cleanQuery = '', legacyBrandAlias = null } = {}) {
+  let canonicalGeneric = (primary?.generic_name || '').trim().toLowerCase();
+  if (!canonicalGeneric) return '';
+  if (drugType === 'biologic' && /-[a-z]{4}$/.test(canonicalGeneric)) {
+    const cleanLower = String(cleanQuery || '').trim().toLowerCase();
+    const isExactBiosimilarBrand = !legacyBrandAlias &&
+      Boolean(cleanLower && (primary?.brand_name || '').trim().toLowerCase() === cleanLower);
+    const expUnsuffixed = expectedIngredients.length === 1 && !/-[a-z]{4}$/i.test(expectedIngredients[0]);
+    if (!isExactBiosimilarBrand && (legacyBrandAlias || expUnsuffixed)) {
+      canonicalGeneric = canonicalGeneric.replace(/-[a-z]{4}$/, '');
+    }
+  }
+  return canonicalGeneric;
+}
+
+/**
  * Live On-Demand Discovery & Canonical Cross-Reference:
  * Resolves a user search term strictly to an official FDA/RxNorm canonical drug
  * (user text is NEVER stored as the medication name), deduplicates by canonical name/RXCUI,
@@ -1334,7 +1736,7 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
     const list = payload?.results || [];
     if (list.length === 0) return false;
     if (expectedIngredients.length === 0) return true;
-    return list.some(r => matchesExpectedIngredients(r.active_ingredients, expectedIngredients));
+    return list.some(r => ndcRecordMatchesExpected(r, expectedIngredients, cleanLower));
   };
 
   // Fallback: unquoted token search if exact phrase missed
@@ -1428,7 +1830,7 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
   // primary selection AND BEFORE strength extraction!
   const ingredientMatchedResults =
     expectedIngredients.length > 0
-      ? rawResults.filter(r => matchesExpectedIngredients(r.active_ingredients, expectedIngredients))
+      ? rawResults.filter(r => ndcRecordMatchesExpected(r, expectedIngredients, cleanLower))
       : rawResults;
   const results = ingredientMatchedResults.length > 0 ? ingredientMatchedResults : rawResults;
 
@@ -1446,25 +1848,42 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
   // Pick the best canonical match from the ingredient-verified candidate set:
   // 1. Prefer exact brand match + Prescription NDA/BLA (avoiding OTC variants like "Prilosec Otc")
   // 2. If user searched an exact generic name (e.g. "Omeprazole", "Tamsulosin"), prefer exact generic match
-  // 3. For legacy brands (where brand NDA is discontinued), prefer Rx NDA/BLA or Rx ANDA within the exact ingredient set
+  // 3. Prefer unsuffixed reference biologic BLA over biosimilar 4-letter suffix BLA
+  // 4. For legacy brands (where brand NDA is discontinued), prefer Rx NDA/BLA or Rx ANDA within the exact ingredient set
   const primary =
     results.find(r => isRx(r) && isNdaOrBla(r) && isExactBrand(r)) ||
     results.find(r => isRx(r) && isExactGeneric(r) && isNdaOrBla(r)) ||
     results.find(r => isRx(r) && isExactGeneric(r)) ||
+    results.find(r => isRx(r) && isNdaOrBla(r) && !/-[a-z]{4}$/i.test(r.generic_name || '')) ||
     results.find(r => isRx(r) && isNdaOrBla(r)) ||
     results.find(r => isRx(r) && isExactBrand(r)) ||
     results.find(r => isRx(r)) ||
     results.find(r => isNdaOrBla(r)) ||
     results[0];
 
-  const canonicalGeneric = (primary.generic_name || '').trim().toLowerCase();
+  const drugType = (primary.marketing_category || '').includes('BLA') ? 'biologic' : 'small_molecule';
+  const canonicalGeneric = resolveCanonicalGenericName(primary, {
+    drugType,
+    expectedIngredients,
+    cleanQuery: clean,
+    legacyBrandAlias,
+  });
   if (!canonicalGeneric) return null;
+
+  // If an exact Rx NDA/BLA brand match used a distinct FDA generic name from RxNorm's IN
+  // (e.g. Depakote NDA = "divalproex sodium" vs RxNorm IN = "valproate"), trust the FDA NDA's
+  // generic_name for downstream ANDA/NDC/NADAC ingredient matching!
+  if (isRx(primary) && isNdaOrBla(primary) && isExactBrand(primary)) {
+    const primaryIngs = parseExpectedIngredients(canonicalGeneric);
+    if (primaryIngs.length > 0 && !matchesExpectedIngredients(primaryIngs, expectedIngredients)) {
+      expectedIngredients = primaryIngs;
+    }
+  }
 
   // For pure generic ANDA searches (where brand_name === generic_name), keep brand_name null
   const rawBrand = primary.brand_name ? primary.brand_name.trim() : null;
   const isUnbrandedGeneric = !legacyBrandAlias && rawBrand && rawBrand.toLowerCase() === canonicalGeneric;
   const canonicalBrand = legacyBrandAlias || (isUnbrandedGeneric ? null : (rawBrand ? toTitleCase(rawBrand) : null));
-  const drugType = (primary.marketing_category || '').includes('BLA') ? 'biologic' : 'small_molecule';
   const dosageForm = primary.dosage_form ? primary.dosage_form.toLowerCase() : null;
 
   // For unbranded generic searches, extract known FDA/RxNorm reference brand names
@@ -1642,7 +2061,11 @@ module.exports = {
   isMultiIngredientRxNormName,
   extractRxNormBrand,
   filterRxNormConcepts,
+  extractRxNormDosageForm,
   matchesNadacIngredientProfile,
+  buildNadacQueryTokens,
+  ndcRecordMatchesExpected,
+  resolveCanonicalGenericName,
   canonicalizeStrength,
   dedupeStrengths,
 };

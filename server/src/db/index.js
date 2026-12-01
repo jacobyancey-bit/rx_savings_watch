@@ -56,6 +56,13 @@ function initSchema(db) {
     db.exec('ALTER TABLE drugs ADD COLUMN reference_brands TEXT;');
   }
 
+  // FDA application number per listed product: lets the detector tell a biosimilar's
+  // products from the reference biologic's (both are BLA products).
+  const marketCols = db.prepare('PRAGMA table_info(market_availability)').all();
+  if (!marketCols.some(c => c.name === 'application_number')) {
+    db.exec('ALTER TABLE market_availability ADD COLUMN application_number TEXT;');
+  }
+
   // Backwards-compatible migrations for b2b_partners Stripe & NPI columns
   const b2bCols = db.prepare('PRAGMA table_info(b2b_partners)').all();
   if (b2bCols.length > 0) {

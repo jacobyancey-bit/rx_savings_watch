@@ -130,7 +130,7 @@ function createApp(db, options = {}) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="no-referrer">
-  <title>Rx Savings Watch Ã¢â‚¬â€ Privacy Policy | Dangling Dice StudiosÃ¢â€žÂ¢</title>
+  <title>Rx Savings Watch &mdash; Privacy Policy | Dangling Dice Studios&trade;</title>
   <style>
     :root {
       --brand: #0F5132;
@@ -320,7 +320,7 @@ function createApp(db, options = {}) {
     <h2>4. IP addresses and network information</h2>
     <p>Our server and hosting provider (Railway) receive your IP address when connecting. We use it only temporarily in memory for rate limiting, abuse prevention, and preventing duplicate counts of sponsored-pharmacy taps (up to 24h). We never store IP addresses in our database or link them to drug codes, searches, ZIP codes, or reviews.</p>
     <h2>5. Camera and the QR transfer scanner (Android)</h2>
-    <p>Camera images are processed on-device and never saved or uploaded by us. The scanner uses <strong>Google ML Kit</strong>, which may send diagnostic/usage info (device model, OS/app version, performance metrics, error codes, and a per-installation identifier) to Google only when you use the scanner (<a href="https://developers.google.com/ml-kit/android-data-disclosure" target="_blank" rel="noopener noreferrer">ML Kit data disclosure</a>). Cabinet transfer links (<code>Ã¢â‚¬Â¦/#import=Ã¢â‚¬Â¦</code>) keep drug codes in the URL <code>#</code> fragment, which browsers never send to any server.</p>
+    <p>Camera images are processed on-device and never saved or uploaded by us. The scanner uses <strong>Google ML Kit</strong>, which may send diagnostic/usage info (device model, OS/app version, performance metrics, error codes, and a per-installation identifier) to Google only when you use the scanner (<a href="https://developers.google.com/ml-kit/android-data-disclosure" target="_blank" rel="noopener noreferrer">ML Kit data disclosure</a>). Cabinet transfer links (<code>&hellip;/#import=&hellip;</code>) keep drug codes in the URL <code>#</code> fragment, which browsers never send to any server.</p>
     <h2>6. Website-only features</h2>
     <ul>
       <li><strong>Browser notifications (optional):</strong> Stores a push subscription endpoint/keys solely to send public generic-launch alerts (identical for everyone).</li>
@@ -328,15 +328,15 @@ function createApp(db, options = {}) {
       <li><strong>Pharmacy &amp; clinic partner program (businesses only):</strong> Business contact info, service ZIPs, optional NPI verification (CMS NPI Registry), and Stripe billing (we never receive full card details).</li>
     </ul>
     <h2>7. Advertising</h2>
-    <p>The app shows <strong>"Sponsored Local Partner (Ad)"</strong> listings for local pharmacies paying a flat monthly fee for specific ZIP codes, chosen only by ZIP Ã¢â‚¬â€ never by medications or user profiles. No ad networks, advertising IDs, or tracking.</p>
+    <p>The app shows <strong>"Sponsored Local Partner (Ad)"</strong> listings for local pharmacies paying a flat monthly fee for specific ZIP codes, chosen only by ZIP &mdash; never by medications or user profiles. No ad networks, advertising IDs, or tracking.</p>
     <h2>8. Links to other websites</h2>
     <p>External pharmacy/savings sites (GoodRx, SingleCare, Cost Plus Drugs, Amazon Pharmacy) and government sources are governed by their own privacy policies. We send no personal/device IDs and use <code>Referrer-Policy: no-referrer</code>. As an Amazon Associate, we earn from qualifying purchases.</p>
     <h2>9. Service providers and public data sources</h2>
     <p>Railway (hosting), Resend (review emails), Google ML Kit (Android QR scanner), Stripe (B2B partner billing), QR Server (partner counter flyer QR images), and public U.S. government data services (openFDA, Drugs@FDA, NLM RxNorm &amp; DailyMed, CMS NADAC, CMS NPI Registry). We never sell or rent personal information or share it for cross-context behavioral advertising.</p>
     <h2>10. Security, Retention, Deletion &amp; Your Rights</h2>
-    <p>All traffic uses HTTPS. On-device data stays until you erase it. Reviews stay until no longer needed or until you email <a href="mailto:support@danglingdicestudios.com">support@danglingdicestudios.com</a> to delete them (see <a href="/data-deletion">Data Deletion Instructions</a>). Depending on where you live (e.g., California, EU/UK), you may have rights to access, correct, or delete personal information Ã¢â‚¬â€ email us and we will respond within the time required by law.</p>
-    <h2>11. Health Information, Children &amp; Contact</h2>
-    <p>Rx Savings Watch is a consumer information tool Ã¢â‚¬â€ not a HIPAA-covered entity or medical advice. Not directed to children under 13. Changes update the effective date above. Contact: Dangling Dice Studios&trade; Ã¢â‚¬â€ <a href="mailto:support@danglingdicestudios.com">support@danglingdicestudios.com</a>.</p>
+    <p>All traffic uses HTTPS. On-device data stays until you erase it. Reviews stay until no longer needed or until you email <a href="mailto:support@danglingdicestudios.com">support@danglingdicestudios.com</a> to delete them (see <a href="/data-deletion">Data Deletion Instructions</a>). Depending on where you live (e.g., California, EU/UK), you may have rights to access, correct, or delete personal information &mdash; email us and we will respond within the time required by law.</p>
+    <h2 id="health-information">11. Health Information, Children &amp; Contact</h2>
+    <p>Rx Savings Watch is a consumer information tool &mdash; not a HIPAA-covered entity or medical advice. Not directed to children under 13. Changes update the effective date above. Contact: Dangling Dice Studios&trade; &mdash; <a href="mailto:support@danglingdicestudios.com">support@danglingdicestudios.com</a>.</p>
     <footer><a href="/">Rx Savings Watch</a> &middot; <a href="/data-deletion">Data Deletion</a> &middot; <a href="https://dangling-dice-studios.com/">Dangling Dice Studios&trade;</a></footer>
   </main>
 </body>
@@ -351,7 +351,7 @@ function createApp(db, options = {}) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="no-referrer">
-  <title>Data Deletion Ã¢â‚¬â€ Rx Savings Watch (Dangling Dice Studios)</title>
+  <title>Data Deletion &mdash; Rx Savings Watch (Dangling Dice Studios)</title>
   <style>
     :root { --brand: #0F5132; --canvas: #FAF9F6; --surface: #FFFFFF; --ink: #11181C; --muted: #59636E; --border: #E5E4E0; --savings-bg: #ECFDF5; --savings-text: #065F46; --savings-border: #A7F3D0; --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     * { box-sizing: border-box; }
@@ -394,6 +394,61 @@ function createApp(db, options = {}) {
     <h2>3. Data Retention Summary</h2>
     <p>Transient network requests (anonymous medication lookups or 5-digit ZIP pharmacy lookups) are processed solely to return results and are not linked to any user profile. Aggregate daily server counters contain no personal identifiers, IP addresses, or medication names.</p>
     <footer><a href="/">Return to Rx Savings Watch</a> &middot; <a href="/privacy">Privacy Policy</a> &middot; Contact: <a href="mailto:support@danglingdicestudios.com">support@danglingdicestudios.com</a></footer>
+  </main>
+</body>
+</html>`);
+  });
+
+  // Public Terms of Service page. Keep in sync with LegalPolicySheet.showTermsOfService
+  // (app/lib/widgets/legal_policy_sheet.dart), which shows the same terms inside the app.
+  app.get('/terms', (req, res) => {
+    res.type('text/html; charset=utf-8').send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>Terms of Service &mdash; Rx Savings Watch (Dangling Dice Studios)</title>
+  <link rel="canonical" href="https://rx.dangling-dice-studios.com/terms">
+  <style>
+    :root { --brand: #0F5132; --canvas: #FAF9F6; --surface: #FFFFFF; --ink: #11181C; --muted: #59636E; --border: #E5E4E0; --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); background: var(--canvas); color: var(--ink); line-height: 1.6; }
+    header { background: var(--canvas); border-bottom: 1px solid var(--border); padding: 14px 24px; }
+    .nav { max-width: 780px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 15px; }
+    .brand-mark { background: var(--brand); color: #fff; font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 5px; }
+    main { max-width: 780px; margin: 32px auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 32px 28px; }
+    h1 { margin-top: 0; color: var(--ink); font-size: 26px; letter-spacing: -0.02em; }
+    h2 { color: var(--brand); font-size: 17px; margin-top: 24px; }
+    .meta { color: var(--muted); font-size: 14px; }
+    a { color: var(--brand); font-weight: 600; }
+    footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a class="brand" href="/"><span class="brand-mark">RX</span><span>Rx Savings Watch</span></a>
+      <a href="/" style="font-size:13.5px;text-decoration:none;">&larr; Back to App</a>
+    </div>
+  </header>
+  <main>
+    <h1>Terms of Service</h1>
+    <p class="meta">Effective: November 2026 &bull; Published by Dangling Dice Studios&trade;</p>
+    <h2>1. Informational tool only &mdash; not medical advice</h2>
+    <p>Rx Savings Watch is an independent informational reference, price/generic monitor, and personal reminder tool. It does not provide medical, clinical, diagnostic, or pharmacy advice. Always confirm prescriptions, dosages, generic substitutions, interactions, and refills with your prescribing doctor or licensed pharmacist.</p>
+    <h2>2. Not insurance &amp; cash-pay discounts</h2>
+    <p>Rx Savings Watch is not health insurance, a pharmacy, or a Discount Medical Plan Organization (DMPO). External cash-price and retail pharmacy coupon links apply to cash-pay transactions only and generally cannot be combined with Medicare, Medicaid, TRICARE, or commercial insurance.</p>
+    <h2>3. Independent app &mdash; public data sources (not a government entity)</h2>
+    <p>Rx Savings Watch is an independent application developed by Dangling Dice Studios&trade; and does NOT represent, nor is it affiliated with or endorsed by, the U.S. Food and Drug Administration (FDA), Centers for Medicare &amp; Medicaid Services (CMS), National Institutes of Health (NIH), HHS, or any government entity. Public medication data is sourced from: <a href="https://www.accessdata.fda.gov/scripts/cder/ob/">FDA Orange Book</a>, <a href="https://www.accessdata.fda.gov/scripts/cder/daf/">Drugs@FDA</a>, <a href="https://open.fda.gov/">openFDA</a>, <a href="https://www.accessdata.fda.gov/scripts/drugshortages/">FDA Drug Shortages</a>, <a href="https://dailymed.nlm.nih.gov/">NIH DailyMed</a>, <a href="https://www.nlm.nih.gov/research/umls/rxnorm/">NIH RxNorm</a>, <a href="https://data.medicaid.gov/">CMS NADAC</a>, and the <a href="https://npiregistry.cms.hhs.gov/">CMS NPI Registry</a>. Actual pharmacy inventory, cash prices, and insurance copays vary by pharmacy, dosage, and plan.</p>
+    <h2>4. Third-party links &amp; affiliate disclosure</h2>
+    <p>As an Amazon Associate, Dangling Dice Studios&trade; earns from qualifying purchases. Some external pharmacy or savings links may earn a small referral fee at zero cost to you. We are not responsible for the pricing, availability, or privacy practices of third-party pharmacy websites.</p>
+    <h2>5. As-is service &amp; limitation of liability</h2>
+    <p>Rx Savings Watch is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo; without warranties of any kind. Do not rely solely on app reminders or refill countdowns for critical or life-sustaining medications. To the fullest extent permitted by law, Dangling Dice Studios&trade; is not liable for indirect or consequential damages arising from use of the app.</p>
+    <h2>6. Contact</h2>
+    <p>Questions about these terms? Email <a href="mailto:support@danglingdicestudios.com">support@danglingdicestudios.com</a>.</p>
+    <footer><a href="/">Return to Rx Savings Watch</a> &middot; <a href="/privacy">Privacy Policy</a> &middot; <a href="/data-deletion">Data Deletion</a></footer>
   </main>
 </body>
 </html>`);

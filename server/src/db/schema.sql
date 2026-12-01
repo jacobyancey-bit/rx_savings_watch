@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS market_availability (
     ndc TEXT NOT NULL, -- 10 or 11 digit NDC
     labeler_name TEXT,
     marketing_category TEXT, -- 'ANDA', 'NDA', 'BLA', 'AUTHORIZED_GENERIC', etc.
+    application_number TEXT, -- FDA approval the product is sold under (openFDA NDC), e.g. 'BLA761059'
     marketing_start_date TEXT, -- Format: YYYY-MM-DD
     marketing_end_date TEXT,
     is_commercialized INTEGER NOT NULL DEFAULT 0, -- 1 = observed active commercial presence

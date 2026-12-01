@@ -128,9 +128,11 @@ function matchesDrugFormAndConcentration(description, drug) {
   const drugIsDr =
     !drugIsEr &&
     (DR_MARKER_REGEX.test(brand) || /\b(DELAYED|ENTERIC)\b/i.test(dosageForm));
+  const drugIsOdt = /\b(DISINTEGRATING|ODT|SOLUTAB)\b/i.test(`${brand} ${dosageForm}`);
   const drugIsIrSolid =
     !drugIsEr &&
     !drugIsDr &&
+    !drugIsOdt &&
     /\b(TABLET|CAPSULE)\b/i.test(dosageForm);
 
   const candIsEr = ER_MARKER_REGEX.test(desc);

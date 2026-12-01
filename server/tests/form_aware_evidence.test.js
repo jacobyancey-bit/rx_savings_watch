@@ -360,3 +360,37 @@ test('form-aware release classes: DR matches DR only, ER matches ER only, IR mat
     '891878'
   );
 });
+
+test('RxNorm picker & ODT form: "Prevacid" resolves to DR capsule, "Prevacid SoluTab" to ODT, and ODT is never plain IR', () => {
+  const prevacidConcepts = [
+    { rxcui: '403878', name: 'lansoprazole 15 MG Disintegrating Oral Tablet [Prevacid]' },
+    { rxcui: '206205', name: 'lansoprazole 30 MG Delayed Release Oral Capsule [Prevacid]' },
+  ];
+
+  // Plain "Prevacid" (no ODT/SoluTab) prefers standard Delayed Release Oral Capsule
+  const pickedStandard = filterRxNormConcepts(prevacidConcepts, {
+    brandName: 'Prevacid',
+    expectedIngredients: ['lansoprazole'],
+  });
+  assert.equal(pickedStandard[0].rxcui, '206205');
+  assert.equal(extractRxNormDosageForm(pickedStandard[0].name), 'delayed release oral capsule');
+
+  // "Prevacid SoluTab" (or "Prevacid ODT") resolves to Disintegrating Oral Tablet -> 'orally disintegrating tablet'
+  const pickedSoluTab = filterRxNormConcepts(prevacidConcepts, {
+    brandName: 'Prevacid SoluTab',
+    expectedIngredients: ['lansoprazole'],
+  });
+  assert.equal(pickedSoluTab[0].rxcui, '403878');
+  assert.equal(extractRxNormDosageForm(pickedSoluTab[0].name), 'orally disintegrating tablet');
+
+  // ODT is its own form, not plain IR (must NOT reject ODT delayed-release rows as IR)
+  const prevacidOdtDrug = {
+    brand_name: 'Prevacid SoluTab',
+    generic_name: 'lansoprazole',
+    dosage_form: 'orally disintegrating tablet',
+  };
+  assert.equal(
+    matchesNadacIngredientProfile('LANSOPRAZOLE DR 15 MG ODT', 'lansoprazole', false, { drug: prevacidOdtDrug }),
+    true
+  );
+});

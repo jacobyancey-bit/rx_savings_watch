@@ -182,11 +182,16 @@ function extractRxNormBrand(name) {
 
 const RXNORM_ER_CONCEPT_REGEX = /\b(extended release|sustained release|controlled release|24 hr|16 hr|12 hr)\b/i;
 const RXNORM_DR_CONCEPT_REGEX = /\b(delayed release|enteric coated)\b/i;
+const RXNORM_ODT_CONCEPT_REGEX = /\b(disintegrating oral tablet|orally disintegrating|odt)\b/i;
 const BRAND_ER_REQUEST_REGEX = /\b(xr|er|cr|xl|la|sr|cd|extended|sustained|controlled|24hr)\b/i;
 const BRAND_DR_REQUEST_REGEX = /\b(dr|ec|delayed|enteric)\b/i;
+const BRAND_ODT_REQUEST_REGEX = /\b(odt|solutab|disintegrating)\b/i;
 
 function extractRxNormDosageForm(fullName) {
   if (!fullName) return null;
+  if (RXNORM_ODT_CONCEPT_REGEX.test(fullName)) {
+    return 'orally disintegrating tablet';
+  }
   const m = String(fullName).match(
     /\b(Extended Release Oral Capsule|Extended Release Oral Tablet|Delayed Release Oral Capsule|Delayed Release Oral Tablet|Metered Dose Inhaler|Inhalation Powder|Injectable Solution|Subcutaneous Solution|Ophthalmic Solution|Auto-Injector|Oral Tablet|Oral Capsule)\b/i
   );
@@ -195,7 +200,7 @@ function extractRxNormDosageForm(fullName) {
 
 /**
  * Filter an RxNorm conceptProperties list by exact brand (when provided), release class
- * (ER vs DR vs IR — never interchangeable), and exact ingredient multiplicity.
+ * (ER vs DR vs ODT vs IR — never interchangeable), and exact ingredient multiplicity.
  */
 function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients = [] } = {}) {
   if (!Array.isArray(concepts) || concepts.length === 0) return [];
@@ -203,11 +208,16 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
   const expectedIsMixedAmp = isMixedAmphetamineSet(expected);
   const expectedIsCombo = expected.length > 1 && !expectedIsMixedAmp;
   const brandLower = brandName ? brandName.trim().toLowerCase() : null;
+  const requestedOdt = Boolean(brandName && BRAND_ODT_REQUEST_REGEX.test(brandName));
   const requestedEr = Boolean(brandName && BRAND_ER_REQUEST_REGEX.test(brandName));
   const requestedDr = Boolean(!requestedEr && brandName && BRAND_DR_REQUEST_REGEX.test(brandName));
 
   const preferRelease = (list) => {
     if (list.length <= 1) return list;
+    if (requestedOdt) {
+      const odtOnly = list.filter(p => RXNORM_ODT_CONCEPT_REGEX.test(p.name || ''));
+      return odtOnly.length > 0 ? odtOnly : list;
+    }
     if (requestedEr) {
       const erOnly = list.filter(p => RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
       return erOnly.length > 0 ? erOnly : list;
@@ -216,9 +226,14 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
       const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
       return drOnly.length > 0 ? drOnly : list;
     }
-    // Plain request (no ER/DR suffix): prefer IR first; if none exist (e.g. Depakote, Prilosec),
-    // prefer DR over ER so DR-only brands never accidentally pick their ER sibling.
-    const irOnly = list.filter(p => !RXNORM_ER_CONCEPT_REGEX.test(p.name || '') && !RXNORM_DR_CONCEPT_REGEX.test(p.name || ''));
+    // Plain request (no ER/DR/ODT suffix): prefer standard IR first (excluding ODT),
+    // then standard DR (e.g. Prevacid -> Delayed Release Oral Capsule, Depakote -> Delayed Release Oral Tablet),
+    // before ODT or ER.
+    const irOnly = list.filter(p =>
+      !RXNORM_ER_CONCEPT_REGEX.test(p.name || '') &&
+      !RXNORM_DR_CONCEPT_REGEX.test(p.name || '') &&
+      !RXNORM_ODT_CONCEPT_REGEX.test(p.name || '')
+    );
     if (irOnly.length > 0) return irOnly;
     const drOnly = list.filter(p => RXNORM_DR_CONCEPT_REGEX.test(p.name || '') && !RXNORM_ER_CONCEPT_REGEX.test(p.name || ''));
     if (drOnly.length > 0) return drOnly;

@@ -129,3 +129,30 @@ test('Clinical Mapping: CMS NADAC filtering prevents combo prices on single-ingr
     true
   );
 });
+
+test('Clinical Mapping: a salt-form generic listed as brand_name is not a brand (Warfarin Sodium)', () => {
+  const { isGenericNameAsBrand } = require('../src/ingestion/live_feeds');
+  assert.equal(isGenericNameAsBrand('Warfarin Sodium', 'warfarin'), true);
+  assert.equal(isGenericNameAsBrand('WARFARIN SODIUM', 'warfarin sodium'), true);
+  assert.equal(isGenericNameAsBrand('Propranolol Hydrochloride', 'propranolol'), true);
+  assert.equal(isGenericNameAsBrand('Jantoven', 'warfarin sodium'), false);
+  assert.equal(isGenericNameAsBrand('Coumadin', 'warfarin'), false);
+  assert.equal(isGenericNameAsBrand(null, 'warfarin'), false);
+});
+
+test('Clinical Mapping: loose fallback must offer the form the query asks for (ProAir HFA)', () => {
+  const { ndcPayloadHasRequestedForm } = require('../src/ingestion/live_feeds');
+  // OpenFDA "ProAir" today: ProAir HFA is discontinued, only the two dry-powder inhalers remain
+  const proair = { results: [
+    { brand_name: 'ProAir Digihaler', dosage_form: 'INHALANT' },
+    { brand_name: 'ProAir RespiClick', dosage_form: 'POWDER, METERED' },
+  ] };
+  assert.equal(ndcPayloadHasRequestedForm(proair, 'ProAir HFA'), false);
+  assert.equal(ndcPayloadHasRequestedForm(proair, 'ProAir Digihaler'), true);
+  assert.equal(ndcPayloadHasRequestedForm(
+    { results: [{ brand_name: 'Ventolin HFA', dosage_form: 'AEROSOL, METERED' }] }, 'Ventolin HFA'), true);
+  assert.equal(ndcPayloadHasRequestedForm(
+    { results: [{ brand_name: 'Lamictal', dosage_form: 'TABLET' }] }, 'Lamictal ODT'), false);
+  assert.equal(ndcPayloadHasRequestedForm(
+    { results: [{ brand_name: 'Lamictal ODT', dosage_form: 'TABLET, ORALLY DISINTEGRATING' }] }, 'Lamictal ODT'), true);
+});

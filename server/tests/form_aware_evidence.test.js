@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm, buildNadacQueryTokens, resolveCanonicalDosageForm } = require('../src/ingestion/live_feeds');
+const { matchesNadacIngredientProfile, filterRxNormConcepts, extractRxNormDosageForm, buildNadacQueryTokens, resolveCanonicalDosageForm, dropUnmarketedIrConcepts } = require('../src/ingestion/live_feeds');
 const { evaluateGenericAvailability, calculateMatchedSavings } = require('../src/detector/rules');
 
 const ADDERALL_XR = {
@@ -599,4 +599,53 @@ test('RxNorm picker: I.V. brands -> Injection; plain PPI brands -> DR product (n
     assert.equal(pick(o(proairRx), 'Proair Digihaler', 'albuterol').rxcui, '2166797');
     assert.equal(pick(o(proairRx), 'ProAir HFA', 'albuterol').rxcui, '745752');
   }
+});
+
+test('Plain generic omeprazole skips unmarketed IR tablets and resolves to the DR capsule', async () => {
+  // RxNav drugs.json SCDs for "omeprazole" (Dec 2026): the 389171-389173 "Oral Tablet" concepts
+  // are active but have no NDCs, so they must not outrank the DR capsules everyone sells.
+  const omeprazoleScd = [
+    { rxcui: '198051', name: 'omeprazole 20 MG Delayed Release Oral Capsule' },
+    { rxcui: '199119', name: 'omeprazole 10 MG Delayed Release Oral Capsule' },
+    { rxcui: '200329', name: 'omeprazole 40 MG Delayed Release Oral Capsule' },
+    { rxcui: '2003656', name: 'omeprazole 20 MG Disintegrating Oral Tablet' },
+    { rxcui: '389171', name: 'omeprazole 10 MG Oral Tablet' },
+    { rxcui: '389172', name: 'omeprazole 20 MG Oral Tablet' },
+    { rxcui: '389173', name: 'omeprazole 40 MG Oral Tablet' },
+    { rxcui: '402013', name: 'omeprazole 10 MG Delayed Release Oral Tablet' },
+    { rxcui: '402014', name: 'omeprazole 20 MG Delayed Release Oral Tablet' },
+    { rxcui: '402015', name: 'omeprazole 40 MG Delayed Release Oral Tablet' },
+    { rxcui: '797058', name: 'omeprazole 10 MG Granules for Oral Suspension' },
+    // Marketed IR combo (Zegerid): must not count as a marketed plain-omeprazole IR form
+    { rxcui: '616539', name: 'omeprazole 20 MG / sodium bicarbonate 1100 MG Oral Capsule' },
+  ];
+  const opts = (hasActiveNdcs) => ({ expectedIngredients: ['omeprazole'], hasActiveNdcs });
+  const unmarketed = new Set(['389171', '389172', '389173']);
+  const calls = [];
+  const hasNdcs = async (rxcui) => { calls.push(rxcui); return !unmarketed.has(rxcui); };
+
+  const pool = await dropUnmarketedIrConcepts(omeprazoleScd, opts(hasNdcs));
+  assert.ok(!calls.includes('616539'));
+  assert.ok(!pool.some(p => unmarketed.has(p.rxcui)));
+  const pick = filterRxNormConcepts(pool, { expectedIngredients: ['omeprazole'] })[0];
+  assert.match(pick.name, /Delayed Release Oral Capsule/);
+
+  // Unchanged without the NDC check, which is the regression this guards against
+  assert.equal(filterRxNormConcepts(omeprazoleScd, { expectedIngredients: ['omeprazole'] })[0].name,
+    'omeprazole 10 MG Oral Tablet');
+
+  // A marketed IR concept keeps IR preferred (aspirin, doxycycline); the check stops at the first hit
+  calls.length = 0;
+  const kept = await dropUnmarketedIrConcepts(omeprazoleScd, opts(async (rxcui) => { calls.push(rxcui); return true; }));
+  assert.equal(kept, omeprazoleScd);
+  assert.deepEqual(calls, ['389171']);
+
+  // RxNav unreachable (null) is treated as marketed: never drop on missing data
+  assert.equal(await dropUnmarketedIrConcepts(omeprazoleScd, opts(async () => null)), omeprazoleScd);
+
+  // IR-only lists never trigger a lookup
+  calls.length = 0;
+  const irOnly = omeprazoleScd.filter(p => unmarketed.has(p.rxcui));
+  assert.equal(await dropUnmarketedIrConcepts(irOnly, opts(hasNdcs)), irOnly);
+  assert.deepEqual(calls, []);
 });

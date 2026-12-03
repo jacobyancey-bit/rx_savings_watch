@@ -12,6 +12,7 @@ import '../widgets/legal_policy_sheet.dart';
 import '../widgets/privacy_promise_sheet.dart';
 import '../widgets/review_sheet.dart';
 import '../widgets/transfer_cabinet_sheet.dart';
+import '../theme/type_scale.dart';
 
 class SettingsScreen extends StatefulWidget {
   final bool embedded;
@@ -153,7 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Zero-Tracking Privacy Guarantee',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                        fontSize: TypeScale.md,
                         color: Colors.teal.shade900,
                       ),
                     ),
@@ -166,7 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'No names, emails, accounts, or device IDs are sent, and Rx Savings Watch does not store IP addresses with your lookups.\n\n'
                   'Privacy Trade-Off: Because there is no account or cloud backup, your list stays saved when you close the app or browser, '
                   'but it will not sync between different devices, and uninstalling the app or clearing browser site data will erase it.',
-                  style: TextStyle(fontSize: 13, color: Colors.teal.shade900, height: 1.45),
+                  style: TextStyle(fontSize: TypeScale.sm, color: Colors.teal.shade900, height: 1.45),
                 ),
               ],
             ),
@@ -182,7 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 6),
           Text(
             'Choose a comfortable reading size across the entire app.',
-            style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+            style: TextStyle(fontSize: TypeScale.sm, color: Colors.grey.shade700),
           ),
           const SizedBox(height: 12),
           SegmentedButton<double>(
@@ -256,7 +257,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 4),
                   Text(
                     'Get notified even when this tab is closed. Your medicine list stays only in this browser and filters alerts locally.',
-                    style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant, height: 1.35),
+                    style: TextStyle(fontSize: TypeScale.sm, color: theme.colorScheme.onSurfaceVariant, height: 1.35),
                   ),
                   const SizedBox(height: 10),
                   SizedBox(
@@ -295,7 +296,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 8),
             Text(
               'Node.js 22 server endpoint providing public FDA, CMS NADAC, and RxNorm datasets.',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: TypeScale.xs, color: Colors.grey.shade600),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -352,7 +353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ? 'Server is online and healthy!'
                           : 'Could not connect. Verify server is running.',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: TypeScale.xs,
                         fontWeight: FontWeight.w600,
                         color: _pingSuccess! ? Colors.green.shade900 : Colors.red.shade900,
                       ),
@@ -469,7 +470,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               'Rx Savings Watch Plus',
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.bold,
-                                fontSize: 15,
+                                fontSize: TypeScale.md,
                               ),
                             ),
                           ),
@@ -484,7 +485,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: Text(
                               sub.isCaregiverPlus ? 'Active' : 'Free Plan',
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: TypeScale.xs,
                                 fontWeight: FontWeight.bold,
                                 color: sub.isCaregiverPlus
                                     ? Colors.white
@@ -581,7 +582,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           'Support Independent Software (Optional)',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                            fontSize: TypeScale.md,
                           ),
                         ),
                       ),
@@ -623,7 +624,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           Text(
             'Your medicine list is stored only on this device. You can privately transfer it to your phone or computer with a QR code or link, or erase it anytime.',
-            style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+            style: TextStyle(fontSize: TypeScale.sm, color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 12),
           SizedBox(

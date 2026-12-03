@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../providers/cabinet_provider.dart';
 import '../screens/qr_transfer_scanner_screen.dart';
 import '../services/cabinet_transfer_service.dart';
+import '../theme/type_scale.dart';
 
 class TransferCabinetSheet extends StatefulWidget {
   const TransferCabinetSheet({super.key});
@@ -258,7 +259,7 @@ class _TransferCabinetSheetState extends State<TransferCabinetSheet> {
                       child: Text(
                         'Private zero-server transfer: Your medication codes travel only inside the # part of the link or QR code—never stored on our servers and never tied to an account.',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: TypeScale.sm,
                           height: 1.35,
                           color: isDark ? Colors.teal.shade100 : Colors.teal.shade900,
                         ),
@@ -368,7 +369,7 @@ class _TransferCabinetSheetState extends State<TransferCabinetSheet> {
                   icon: const Icon(Icons.qr_code_scanner),
                   label: const Text(
                     'Scan QR Code in App',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: TypeScale.md, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -420,7 +421,7 @@ class _TransferCabinetSheetState extends State<TransferCabinetSheet> {
                 Text(
                   _importFeedback!,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: TypeScale.sm,
                     fontWeight: FontWeight.w600,
                     color: _importSuccess
                         ? (isDark ? Colors.teal.shade200 : Colors.teal.shade800)

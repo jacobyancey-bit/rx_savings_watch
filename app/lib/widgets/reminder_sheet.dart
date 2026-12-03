@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/drug.dart';
 import '../models/medication_reminder.dart';
 import '../providers/cabinet_provider.dart';
+import '../theme/type_scale.dart';
 
 class ReminderSheet extends StatefulWidget {
   final Drug drug;
@@ -276,7 +277,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
                           ? 'Stored only in this browser. For automatic background phone alarms, add to your Calendar below or use the Android app.'
                           : 'Stored 100% on this phone—never sent to any server. Fires daily even when the app is closed.',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: TypeScale.xs,
                         height: 1.35,
                         color: isDark ? Colors.teal.shade100 : Colors.teal.shade900,
                       ),
@@ -337,7 +338,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
                 children: [
                   const Text(
                     'Day of every month:',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                    style: TextStyle(fontSize: TypeScale.sm, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(width: 12),
                   DropdownButton<int>(

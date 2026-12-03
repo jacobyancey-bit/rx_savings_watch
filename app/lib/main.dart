@@ -2,11 +2,12 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'providers/cabinet_provider.dart';
 import 'screens/home_screen.dart';
+import 'services/panel_height_service.dart';
 import 'services/subscription_service.dart';
+import 'theme/type_scale.dart';
 
 // ignore: unused_element
 SemanticsHandle? _webSemanticsHandle;
@@ -31,9 +32,8 @@ WidgetStateProperty<BorderSide?> _focusSide(
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  // Plus Jakarta Sans is bundled in assets/google_fonts/. Never fetch fonts from Google at runtime:
-  // that would send the user's IP to a third party the privacy policy doesn't list.
-  GoogleFonts.config.allowRuntimeFetching = false;
+  // Plus Jakarta Sans is bundled as a pubspec font (assets/google_fonts/), so it is never
+  // fetched from Google at runtime and every weight is ready before the first frame.
   if (kIsWeb) {
     // Flutter web keeps its accessibility tree off until the user finds a hidden
     // "Enable accessibility" button. Turn it on at start so screen readers, browser
@@ -80,6 +80,7 @@ class RxSavingsWatchApp extends StatelessWidget {
                 ? 'Medication tracker for caregivers | Rx Savings Watch'
                 : 'Rx Savings Watch',
             debugShowCheckedModeBanner: false,
+            navigatorObservers: [PanelHeight.observer],
             scrollBehavior: WebScrollBehavior(),
             builder: (context, child) {
               final mediaQuery = MediaQuery.of(context);
@@ -120,8 +121,6 @@ class RxSavingsWatchApp extends StatelessWidget {
     // Preserves your >= 3:1 WCAG 1.4.11 non-text contrast for interactive controls
     const controlOutline = Color(0xFF757D7A);
 
-    final baseText = GoogleFonts.plusJakartaSansTextTheme();
-
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: canvas,
@@ -141,40 +140,8 @@ class RxSavingsWatchApp extends StatelessWidget {
         surfaceContainer: surfaceSubtle,
         surfaceContainerHigh: Color(0xFFEBEAE4),
       ),
-      textTheme: baseText.copyWith(
-        displaySmall: baseText.displaySmall?.copyWith(
-          letterSpacing: -0.9,
-          fontWeight: FontWeight.w600,
-          height: 1.1,
-          color: ink,
-        ),
-        headlineSmall: baseText.headlineSmall?.copyWith(
-          letterSpacing: -0.6,
-          fontWeight: FontWeight.w600,
-          height: 1.15,
-          color: ink,
-        ),
-        titleLarge: baseText.titleLarge?.copyWith(
-          letterSpacing: -0.45,
-          fontWeight: FontWeight.w600,
-          color: ink,
-        ),
-        titleMedium: baseText.titleMedium?.copyWith(
-          letterSpacing: -0.3,
-          fontWeight: FontWeight.w600,
-          color: ink,
-        ),
-        titleSmall: baseText.titleSmall?.copyWith(
-          letterSpacing: -0.15,
-          fontWeight: FontWeight.w600,
-          color: ink,
-        ),
-        bodyLarge: baseText.bodyLarge?.copyWith(color: ink, height: 1.55),
-        bodyMedium: baseText.bodyMedium?.copyWith(
-          color: inkSecondary,
-          height: 1.5,
-        ),
-      ),
+      fontFamily: TypeScale.fontFamily,
+      textTheme: TypeScale.textTheme(ink: ink, muted: inkSecondary),
       appBarTheme: const AppBarTheme(
         centerTitle: false,
         elevation: 0,
@@ -211,10 +178,12 @@ class RxSavingsWatchApp extends StatelessWidget {
             EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           ),
           textStyle: WidgetStatePropertyAll(
-            GoogleFonts.plusJakartaSans(
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.1,
-            ),
+            TextStyle(
+            fontFamily: TypeScale.fontFamily,
+            fontSize: TypeScale.sm,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
           ),
         ),
       ),
@@ -236,10 +205,12 @@ class RxSavingsWatchApp extends StatelessWidget {
             EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           ),
           textStyle: WidgetStatePropertyAll(
-            GoogleFonts.plusJakartaSans(
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.1,
-            ),
+            TextStyle(
+            fontFamily: TypeScale.fontFamily,
+            fontSize: TypeScale.sm,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
           ),
         ),
       ),
@@ -250,7 +221,9 @@ class RxSavingsWatchApp extends StatelessWidget {
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          textStyle: GoogleFonts.plusJakartaSans(
+          textStyle: const TextStyle(
+            fontFamily: TypeScale.fontFamily,
+            fontSize: TypeScale.sm,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.1,
           ),
@@ -295,9 +268,10 @@ class RxSavingsWatchApp extends StatelessWidget {
               : const BorderSide(color: controlOutline, width: 1),
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        labelStyle: GoogleFonts.plusJakartaSans(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+        labelStyle: const TextStyle(
+          fontFamily: TypeScale.fontFamily,
+          fontSize: TypeScale.sm,
+          fontWeight: FontWeight.w600,
           color: ink,
         ),
       ),
@@ -321,10 +295,6 @@ class RxSavingsWatchApp extends StatelessWidget {
     // Preserves your >= 3:1 WCAG 1.4.11 non-text contrast in dark mode
     const controlOutline = Color(0xFF64706D);
 
-    final baseText = GoogleFonts.plusJakartaSansTextTheme(
-      ThemeData.dark().textTheme,
-    );
-
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: canvas,
@@ -343,28 +313,8 @@ class RxSavingsWatchApp extends StatelessWidget {
         surfaceContainer: surfaceSubtle,
         surfaceContainerHigh: Color(0xFF222626),
       ),
-      textTheme: baseText.copyWith(
-        headlineSmall: baseText.headlineSmall?.copyWith(
-          letterSpacing: -0.6,
-          fontWeight: FontWeight.w600,
-          color: ink,
-        ),
-        titleLarge: baseText.titleLarge?.copyWith(
-          letterSpacing: -0.45,
-          fontWeight: FontWeight.w600,
-          color: ink,
-        ),
-        titleMedium: baseText.titleMedium?.copyWith(
-          letterSpacing: -0.3,
-          fontWeight: FontWeight.w600,
-          color: ink,
-        ),
-        bodyLarge: baseText.bodyLarge?.copyWith(color: ink, height: 1.55),
-        bodyMedium: baseText.bodyMedium?.copyWith(
-          color: inkSecondary,
-          height: 1.5,
-        ),
-      ),
+      fontFamily: TypeScale.fontFamily,
+      textTheme: TypeScale.textTheme(ink: ink, muted: inkSecondary),
       appBarTheme: const AppBarTheme(
         centerTitle: false,
         elevation: 0,
@@ -390,7 +340,9 @@ class RxSavingsWatchApp extends StatelessWidget {
           foregroundColor: const Color(0xFF052E16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          textStyle: GoogleFonts.plusJakartaSans(
+          textStyle: const TextStyle(
+            fontFamily: TypeScale.fontFamily,
+            fontSize: TypeScale.sm,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.1,
           ),
@@ -404,10 +356,12 @@ class RxSavingsWatchApp extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-              textStyle: GoogleFonts.plusJakartaSans(
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.1,
-              ),
+              textStyle: const TextStyle(
+            fontFamily: TypeScale.fontFamily,
+            fontSize: TypeScale.sm,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
             ).copyWith(
               side: _focusSide(
                 primary,

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../theme/type_scale.dart';
 
 /// Persistent, high-visibility privacy trust indicator designed for older adults
 /// and privacy-conscious patients. Tapping opens the plain-English Privacy Promise.
@@ -44,7 +45,7 @@ class PrivacyTrustBanner extends StatelessWidget {
                           'No Account Needed • Private & Local',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                            fontSize: TypeScale.sm,
                             color: textColor,
                           ),
                         ),
@@ -54,7 +55,7 @@ class PrivacyTrustBanner extends StatelessWidget {
                               ? 'Your medicine list stays only in this browser — not synced to other devices.'
                               : 'Your medicine list stays only on this phone — not synced to other devices.',
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: TypeScale.sm,
                             color: textColor,
                           ),
                         ),
@@ -65,7 +66,7 @@ class PrivacyTrustBanner extends StatelessWidget {
                   Text(
                     'Learn how',
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: TypeScale.sm,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.teal.shade200 : Colors.teal.shade800,
                       decoration: TextDecoration.underline,
@@ -192,7 +193,7 @@ class PrivacyPromiseSheet extends StatelessWidget {
                   onPressed: () => Navigator.of(context).pop(),
                   child: const Text(
                     'Got It',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: TypeScale.md, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -232,7 +233,7 @@ class PrivacyPromiseSheet extends StatelessWidget {
                   title,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
-                    fontSize: 15,
+                    fontSize: TypeScale.md,
                   ),
                 ),
                 const SizedBox(height: 2),

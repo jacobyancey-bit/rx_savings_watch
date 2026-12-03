@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/patient_cabinet.dart';
 import '../providers/cabinet_provider.dart';
 import '../services/subscription_service.dart';
+import '../theme/type_scale.dart';
 
 class CabinetSwitcherSheet extends StatelessWidget {
   const CabinetSwitcherSheet({super.key});
@@ -126,7 +127,7 @@ class CabinetSwitcherSheet extends StatelessWidget {
                     ),
                     Text(
                       'Manage separate lists & reminders for family or patients',
-                      style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                      style: TextStyle(fontSize: TypeScale.xs, color: Colors.grey.shade600),
                     ),
                   ],
                 ),
@@ -174,7 +175,7 @@ class CabinetSwitcherSheet extends StatelessWidget {
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 14,
+                                fontSize: TypeScale.sm,
                               ),
                             ),
                           ),
@@ -192,7 +193,7 @@ class CabinetSwitcherSheet extends StatelessWidget {
                                 Text(
                                   '${item.drugs.length} medication${item.drugs.length == 1 ? '' : 's'}'
                                   '${item.reminders.isNotEmpty ? ' • ${item.reminders.length} reminder${item.reminders.length == 1 ? '' : 's'}' : ''}',
-                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                  style: TextStyle(fontSize: TypeScale.xs, color: Colors.grey.shade600),
                                 ),
                               ],
                             ),
@@ -303,7 +304,7 @@ class _CabinetEditorDialogState extends State<_CabinetEditorDialog> {
             const SizedBox(height: 12),
             const Text(
               'Color Tag',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: TypeScale.sm, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -337,7 +338,7 @@ class _CabinetEditorDialogState extends State<_CabinetEditorDialog> {
             const SizedBox(height: 12),
             Text(
               'Stored strictly on this device. Nicknames are never uploaded to any server.',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: TypeScale.xs, color: Colors.grey.shade600),
             ),
           ],
         ),

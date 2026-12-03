@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config/partner_links.dart';
 import '../services/external_nav_service.dart';
+import '../theme/type_scale.dart';
 
 /// Clean, scrollable in-app sheets for Privacy Policy, Terms of Service,
 /// and Medical Disclaimer so users on both Web and Android can read the full
@@ -255,7 +256,7 @@ class LegalPolicySheet {
                       const SizedBox(height: 2),
                       Text(
                         'Independent App • Dangling Dice Studios™',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                        style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -279,7 +280,7 @@ class LegalPolicySheet {
                 'This app does NOT represent a government entity and is NOT affiliated with, endorsed by, or authorized by the FDA, '
                 'CMS, NIH, HHS, or any U.S. government agency. All government information displayed in this app is aggregated solely '
                 'from the official public U.S. government (.gov) sources below.',
-                style: theme.textTheme.bodyMedium?.copyWith(height: 1.45, fontWeight: FontWeight.w500),
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.45, fontWeight: FontWeight.w400),
               ),
             ),
             const SizedBox(height: 16),
@@ -287,17 +288,17 @@ class LegalPolicySheet {
               Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
-                  title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: TypeScale.sm)),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 2),
-                      Text(desc, style: const TextStyle(fontSize: 12.5)),
+                      Text(desc, style: const TextStyle(fontSize: TypeScale.xs)),
                       const SizedBox(height: 2),
                       Text(
                         url,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: TypeScale.xs,
                           color: theme.colorScheme.primary,
                           decoration: TextDecoration.underline,
                         ),
@@ -373,7 +374,7 @@ class LegalPolicySheet {
                       const SizedBox(height: 2),
                       Text(
                         effectiveDate,
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                        style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),

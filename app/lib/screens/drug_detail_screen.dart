@@ -8,6 +8,7 @@ import '../services/external_nav_service.dart';
 import '../widgets/doctor_handout_sheet.dart';
 import '../widgets/refill_setup_sheet.dart';
 import '../widgets/reminder_sheet.dart';
+import '../theme/type_scale.dart';
 
 class DrugDetailScreen extends StatefulWidget {
   final Drug drug;
@@ -375,7 +376,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                     // Full-strength text: muted grey on the green header was hard to read.
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -612,7 +613,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                 Text(
                   '100% anonymous — sends only the drug ID and issue category, with zero personal data.',
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: TypeScale.sm,
                     color: Theme.of(sheetCtx).colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -705,7 +706,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                 child: Text(
                   refill.statusLabel(),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: TypeScale.xs,
                     fontWeight: FontWeight.bold,
                     color: isDark ? Colors.white : accent,
                   ),
@@ -730,16 +731,16 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
             children: [
               Text(
                 'Day ${refill.daysElapsed()} of ${refill.daySupply}',
-                style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant),
+                style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
               ),
               Text(
                 'Last filled: ${refill.lastFilledFormatted}',
-                style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant),
+                style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
               ),
               Text(
                 'Next refill: ${refill.nextRefillFormatted}',
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: TypeScale.xs,
                   fontWeight: FontWeight.w600,
                   color: theme.colorScheme.onSurface,
                 ),
@@ -750,7 +751,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                       ? '0 refills left — contact prescriber'
                       : '${refill.refillsRemaining} refill${refill.refillsRemaining == 1 ? '' : 's'} remaining',
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: TypeScale.xs,
                     fontWeight: FontWeight.w600,
                     color: refill.needsDoctorRenewal ? Colors.red.shade700 : theme.colorScheme.onSurfaceVariant,
                   ),
@@ -801,7 +802,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
           Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: TypeScale.xs,
               fontWeight: FontWeight.bold,
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -810,7 +811,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
           Text(
             value,
             style: const TextStyle(
-              fontSize: 15,
+              fontSize: TypeScale.md,
               fontWeight: FontWeight.bold,
               fontFamily: 'monospace',
             ),
@@ -859,7 +860,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   'Generic Option & Pharmacy Guidance',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
-                    fontSize: 15,
+                    fontSize: TypeScale.md,
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
@@ -889,7 +890,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                             ? 'Available Biosimilar Prescription:'
                             : 'Ask Your Pharmacy For:'),
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: TypeScale.xs,
                       fontWeight: FontWeight.bold,
                       color: iconColor,
                     ),
@@ -974,7 +975,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                 child: Text(
                   'Affected Dose & Form: ${s['dosage_form']}',
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: TypeScale.sm,
                     fontWeight: FontWeight.w600,
                     color: theme.colorScheme.onSurface,
                   ),
@@ -983,12 +984,12 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
             if (s['reason'] != null)
               Text(
                 'Reason: ${s['reason']}',
-                style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface),
+                style: TextStyle(fontSize: TypeScale.sm, color: theme.colorScheme.onSurface),
               ),
             if (s['start_date'] != null)
               Text(
                 'Reported: ${s['start_date']}',
-                style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
               ),
             const SizedBox(height: 6),
           ],
@@ -1067,7 +1068,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                       Text(
                         summary,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: TypeScale.sm,
                           color: theme.colorScheme.onSurfaceVariant,
                           height: 1.35,
                         ),
@@ -1164,7 +1165,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                       ? 'Showing pharmacies in $localZip, a ZIP you entered earlier and saved on this device. Clear it to remove it.'
                       : 'Enter your 5-digit ZIP to find real local pharmacies & local coupons',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: TypeScale.xs,
                     color: theme.colorScheme.onSurfaceVariant,
                     height: 1.3,
                   ),
@@ -1221,7 +1222,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                             // Paid placement disclosure: must stay clearly legible
                             'Sponsored Local Partner (Ad)',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: TypeScale.xs,
                               fontWeight: FontWeight.bold,
                               color: theme.brightness == Brightness.dark ? Colors.white : Colors.indigo.shade900,
                             ),
@@ -1248,7 +1249,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                         child: Text(
                           lp['cash_price_note'].toString(),
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: TypeScale.xs,
                             fontWeight: FontWeight.w700,
                             color: theme.brightness == Brightness.dark
                                 ? Colors.teal.shade100
@@ -1261,7 +1262,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                       const SizedBox(height: 6),
                       Text(
                         lp['tagline'].toString(),
-                        style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurface),
+                        style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurface),
                       ),
                     ],
                     if (lp['services'] is List && (lp['services'] as List).isNotEmpty) ...[
@@ -1281,7 +1282,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                               child: Text(
                                 svc.toString(),
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: TypeScale.xs,
                                   fontWeight: FontWeight.w600,
                                   color: theme.colorScheme.onSurface,
                                 ),
@@ -1294,7 +1295,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                       const SizedBox(height: 6),
                       Text(
                         lp['address'].toString(),
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                        style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -1363,7 +1364,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                     const SizedBox(width: 8),
                     Text(
                       'Finding local pharmacies in $localZip...',
-                      style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                      style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -1385,7 +1386,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   ),
                   Text(
                     'CMS NPI Registry',
-                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                    style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -1411,7 +1412,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                         const SizedBox(height: 2),
                         Text(
                           ph['address'].toString(),
-                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                          style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                         ),
                       ],
                       const SizedBox(height: 8),
@@ -1426,7 +1427,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                                 ExternalNavService.openUrl('tel:$digits');
                               },
                               icon: const Icon(Icons.phone_outlined, size: 15),
-                              label: Text('Call ${ph['phone']}', style: const TextStyle(fontSize: 12.5)),
+                              label: Text('Call ${ph['phone']}', style: const TextStyle(fontSize: TypeScale.xs)),
                               style: OutlinedButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1436,7 +1437,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                             OutlinedButton.icon(
                               onPressed: () => ExternalNavService.openUrl(ph['maps_url'].toString()),
                               icon: const Icon(Icons.directions_outlined, size: 15),
-                              label: const Text('Directions', style: TextStyle(fontSize: 12.5)),
+                              label: const Text('Directions', style: TextStyle(fontSize: TypeScale.xs)),
                               style: OutlinedButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1457,7 +1458,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                     Expanded(
                       child: Text(
                         'No retail pharmacies listed in $localZip.',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                        style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ),
                     TextButton.icon(
@@ -1508,8 +1509,8 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                         return 'Est. 30-day generic cash range$zipNote: ~\$$low–\$$high (CMS NADAC + typical pharmacy fee). Tap a pharmacy below for exact live checkout prices.';
                       }(),
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        fontSize: TypeScale.xs,
+                        fontWeight: FontWeight.w400,
                         color: theme.brightness == Brightness.dark ? Colors.teal.shade100 : Colors.teal.shade900,
                         height: 1.3,
                       ),
@@ -1533,7 +1534,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   const SizedBox(width: 8),
                   Text(
                     'Checking live Cost Plus Drugs pricing...',
-                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                    style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -1581,7 +1582,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
           const SizedBox(height: 12),
           Text(
             'Cash-pay discounts only — not insurance. Clicking an external link opens that pharmacy\'s site under its own privacy policy. As an Amazon Associate we earn from qualifying purchases; some links may earn a small referral fee at zero cost to you.',
-            style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, height: 1.35),
+            style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant, height: 1.35),
           ),
         ],
       ),
@@ -1751,7 +1752,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                      fontSize: TypeScale.xs,
                     ),
                   ),
                 ),
@@ -1795,7 +1796,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                 Expanded(
                   child: Text(
                     'Your monthly brand copay (\$):',
-                    style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface),
+                    style: TextStyle(fontSize: TypeScale.sm, color: theme.colorScheme.onSurface),
                   ),
                 ),
                 SizedBox(
@@ -1824,12 +1825,12 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
               children: [
                 const Text(
                   'Projected Annual Savings:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: TypeScale.sm),
                 ),
                 Text(
                   '\$${annualSavings.toStringAsFixed(0)} / year',
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: TypeScale.lg,
                     fontWeight: FontWeight.bold,
                     color: isDark ? Colors.teal.shade200 : Colors.teal.shade800,
                   ),

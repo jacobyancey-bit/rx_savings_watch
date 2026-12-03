@@ -6,6 +6,7 @@ import '../services/external_nav_service.dart';
 import 'legal_policy_sheet.dart';
 import 'privacy_promise_sheet.dart';
 import 'review_sheet.dart';
+import '../theme/type_scale.dart';
 
 /// Compact website-style bottom footer for the Home Screen.
 /// Keeps the main screen uncluttered while keeping essential disclaimers visible
@@ -316,7 +317,7 @@ class HomeFooterSection extends StatelessWidget {
   Widget _buildDisclaimerParagraph(String heading, String body, Color color) {
     return Text.rich(
       TextSpan(
-        style: TextStyle(fontSize: 13.5, color: color, height: 1.45),
+        style: TextStyle(fontSize: TypeScale.sm, color: color, height: 1.45),
         children: [
           TextSpan(
             text: heading,
@@ -345,7 +346,7 @@ class HomeFooterSection extends StatelessWidget {
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: TypeScale.sm,
                   fontWeight: FontWeight.w600,
                   color: Theme.of(context).colorScheme.primary,
                   decoration: TextDecoration.underline,
@@ -372,31 +373,31 @@ class HomeFooterSection extends StatelessWidget {
       runSpacing: 2,
       children: [
         _footerLink(context, 'FAQs', () => _showFaqsSheet(context)),
-        Text('•', style: TextStyle(color: muted, fontSize: 12)),
+        Text('•', style: TextStyle(color: muted, fontSize: TypeScale.xs)),
         _footerLink(context, 'Review', () => ReviewSheet.show(context)),
-        Text('•', style: TextStyle(color: muted, fontSize: 12)),
+        Text('•', style: TextStyle(color: muted, fontSize: TypeScale.xs)),
         _footerLink(context, 'Contact', () => _showContactSheet(context)),
-        Text('•', style: TextStyle(color: muted, fontSize: 12)),
+        Text('•', style: TextStyle(color: muted, fontSize: TypeScale.xs)),
         _footerLink(context, 'Disclaimers', () => _showDisclaimersSheet(context)),
-        Text('•', style: TextStyle(color: muted, fontSize: 12)),
+        Text('•', style: TextStyle(color: muted, fontSize: TypeScale.xs)),
         _footerLink(
           context,
           'Data Sources',
           () => LegalPolicySheet.showGovernmentDataSources(context),
         ),
-        Text('•', style: TextStyle(color: muted, fontSize: 12)),
+        Text('•', style: TextStyle(color: muted, fontSize: TypeScale.xs)),
         _footerLink(
           context,
           'Health Data Notice',
           () => PrivacyPromiseSheet.show(context),
         ),
-        Text('•', style: TextStyle(color: muted, fontSize: 12)),
+        Text('•', style: TextStyle(color: muted, fontSize: TypeScale.xs)),
         _footerLink(
           context,
           'Privacy',
           () => LegalPolicySheet.showPrivacyPolicy(context),
         ),
-        Text('•', style: TextStyle(color: muted, fontSize: 12)),
+        Text('•', style: TextStyle(color: muted, fontSize: TypeScale.xs)),
         _footerLink(
           context,
           'Terms',
@@ -405,7 +406,7 @@ class HomeFooterSection extends StatelessWidget {
         // B2B partner sign-up (with Stripe checkout) is offered on the website only, never
         // inside the Android app, to keep the Play build clear of any external payment flows.
         if (kIsWeb) ...[
-          Text('•', style: TextStyle(color: muted, fontSize: 12)),
+          Text('•', style: TextStyle(color: muted, fontSize: TypeScale.xs)),
           _footerLink(
             context,
             'For Pharmacies & Clinics',
@@ -440,7 +441,7 @@ class HomeFooterSection extends StatelessWidget {
               textAlign: TextAlign.center,
               // Never truncate the non-government disclaimer, even at large text scales.
               softWrap: true,
-              style: TextStyle(fontSize: 12, color: muted),
+              style: TextStyle(fontSize: TypeScale.xs, color: muted),
             ),
           ],
         ),
@@ -459,13 +460,13 @@ class HomeFooterSection extends StatelessWidget {
             'Not a government app (not affiliated with FDA, CMS, or NIH). Informational only — not medical advice. '
             'As an Amazon Associate I earn from qualifying purchases.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: muted, height: 1.35),
+            style: TextStyle(fontSize: TypeScale.xs, color: muted, height: 1.35),
           ),
           const SizedBox(height: 4),
           Text(
             '© 2026 Dangling Dice Studios™ • Public .gov Data Sources',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: muted),
+            style: TextStyle(fontSize: TypeScale.xs, color: muted),
           ),
         ],
       ),

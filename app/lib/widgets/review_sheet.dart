@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../providers/cabinet_provider.dart';
 import '../services/api_service.dart';
+import '../theme/type_scale.dart';
 
 class ReviewSheet extends StatefulWidget {
   const ReviewSheet({super.key});
@@ -153,7 +154,7 @@ class _ReviewSheetState extends State<ReviewSheet> {
                     child: Text(
                       'Sent privately to our team at support@danglingdicestudios.com and never shown publicly. Please avoid sharing personal medical details.',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: TypeScale.xs,
                         height: 1.35,
                         color: isDark ? Colors.teal.shade100 : Colors.teal.shade900,
                       ),
@@ -214,7 +215,7 @@ class _ReviewSheetState extends State<ReviewSheet> {
               const SizedBox(height: 6),
               Text(
                 _errorText!,
-                style: TextStyle(color: Colors.red.shade700, fontSize: 12.5),
+                style: TextStyle(color: Colors.red.shade700, fontSize: TypeScale.xs),
               ),
             ],
             const SizedBox(height: 12),
@@ -242,7 +243,7 @@ class _ReviewSheetState extends State<ReviewSheet> {
                 onPressed: _openDirectEmail,
                 child: const Text(
                   'Or email support@danglingdicestudios.com directly',
-                  style: TextStyle(fontSize: 12.5),
+                  style: TextStyle(fontSize: TypeScale.xs),
                 ),
               ),
             ),

@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:provider/provider.dart';
 import '../providers/cabinet_provider.dart';
 import '../services/cabinet_transfer_service.dart';
 import '../services/external_nav_service.dart';
+import '../services/panel_height_service.dart';
 import '../services/web_push_service.dart';
 import '../widgets/add_supplement_sheet.dart';
 import '../widgets/cabinet_switcher_sheet.dart';
@@ -18,6 +20,7 @@ import '../widgets/transfer_cabinet_sheet.dart';
 import 'drug_detail_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
+import '../theme/type_scale.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -30,6 +33,38 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _checkedIncomingTransfer = false;
   int _navIndex = 0; // 0 = Cabinet, 1 = Search Catalog, 2 = Settings
   String? _pendingSearchQuery;
+  // Measure the desktop cabinet tab so the web page can fit the app panel to it.
+  final _sidebarScroll = ScrollController();
+  final _cabinetEndKey = GlobalKey();
+
+  @override
+  void dispose() {
+    _sidebarScroll.dispose();
+    super.dispose();
+  }
+
+  /// Web only: tells web/index.html how tall the cabinet tab's content is (the taller of
+  /// the sidebar and the main column), so the panel has no empty band below one card.
+  /// Every other tab, and the phone layout, asks for the full panel height.
+  void _reportPanelHeight() {
+    if (!kIsWeb || !mounted) return;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 960;
+    if (!isDesktop || _navIndex != 0) {
+      PanelHeight.reportContent(null);
+      return;
+    }
+    // The sidebar's scroll view shrinks to its content; the main list fills its viewport, so
+    // read the main list's length from the zero-height marker sliver at its end.
+    final sidebar = _sidebarScroll.hasClients && _sidebarScroll.position.hasContentDimensions
+        ? _sidebarScroll.position.maxScrollExtent + _sidebarScroll.position.viewportDimension
+        : null;
+    final marker = _cabinetEndKey.currentContext?.findRenderObject()?.parent;
+    final main = marker is RenderSliver ? marker.constraints.precedingScrollExtent : null;
+    // Not laid out yet (loading, or mid-rebuild): keep the last height rather than
+    // flashing the panel back to full height for a frame.
+    if (sidebar == null || main == null) return;
+    PanelHeight.reportContent(sidebar > main ? sidebar : main);
+  }
 
   @override
   void initState() {
@@ -164,9 +199,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final cabinet = context.watch<CabinetProvider>();
     final theme = Theme.of(context);
     final isDesktop = MediaQuery.sizeOf(context).width >= 960;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reportPanelHeight());
 
     if (isDesktop) {
-      return _buildDesktopShell(context, cabinet, theme);
+      return NotificationListener<ScrollMetricsNotification>(
+        onNotification: (_) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _reportPanelHeight());
+          return false;
+        },
+        child: _buildDesktopShell(context, cabinet, theme),
+      );
     }
 
     Widget mobileBody;
@@ -225,7 +267,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: const Text(
                       'Aa Text',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: TypeScale.sm,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -249,7 +291,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   label: const Text(
                     'Updates',
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: TypeScale.sm,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -312,6 +354,12 @@ class _HomeScreenState extends State<HomeScreen> {
         ? const Color(0xFF151E1D)
         : const Color(0xFFFAFCFC);
     final borderColor = theme.colorScheme.outlineVariant.withValues(alpha: 0.6);
+    final sidebarToolStyle = OutlinedButton.styleFrom(
+      // A minimum, not a fixed height: at the largest in-app text size labels may wrap.
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      iconSize: 18,
+    );
 
     Widget buildNavItem({
       required IconData icon,
@@ -356,10 +404,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: TypeScale.sm,
                           fontWeight: selected
                               ? FontWeight.bold
-                              : FontWeight.w500,
+                              : FontWeight.w400,
                           color: selected
                               ? theme.colorScheme.primary
                               : theme.colorScheme.onSurface,
@@ -381,7 +429,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Text(
                           badge,
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: TypeScale.xs,
                             fontWeight: FontWeight.bold,
                             color: selected
                                 ? Colors.white
@@ -435,6 +483,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Align(
                 alignment: Alignment.topLeft,
                 child: SingleChildScrollView(
+                  controller: _sidebarScroll,
                   padding: const EdgeInsets.only(bottom: 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -468,13 +517,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 16,
+                                    fontSize: TypeScale.md,
                                   ),
                                 ),
                                 Text(
                                   'Public FDA Data • No Account',
                                   style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: TypeScale.xs,
                                     color: theme.colorScheme.onSurfaceVariant,
                                   ),
                                 ),
@@ -521,7 +570,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Text(
                           'CABINETS',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: TypeScale.xs,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1.0,
                             color: theme.colorScheme.onSurfaceVariant,
@@ -532,7 +581,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           icon: const Icon(Icons.tune_outlined, size: 15),
                           label: const Text(
                             'Manage',
-                            style: TextStyle(fontSize: 12),
+                            style: TextStyle(fontSize: TypeScale.xs),
                           ),
                           style: TextButton.styleFrom(
                             visualDensity: VisualDensity.compact,
@@ -587,7 +636,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              fontSize: 13.5,
+                                              fontSize: TypeScale.sm,
                                               fontWeight:
                                                   c.id ==
                                                       cabinet.activeCabinetId
@@ -599,7 +648,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         Text(
                                           '${c.drugs.length}',
                                           style: TextStyle(
-                                            fontSize: 12,
+                                            fontSize: TypeScale.xs,
                                             color: theme
                                                 .colorScheme
                                                 .onSurfaceVariant,
@@ -624,15 +673,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // All four tools share one height, padding, icon size and text style;
+                        // the half-width pair is split by the same 8px gap used vertically.
                         OutlinedButton.icon(
                           onPressed: () => AddSupplementSheet.show(context),
-                          icon: const Icon(Icons.spa_outlined, size: 17),
+                          style: sidebarToolStyle,
+                          icon: const Icon(Icons.spa_outlined),
                           label: const Text('Add OTC / supplement'),
                         ),
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: () => TransferCabinetSheet.show(context),
-                          icon: const Icon(Icons.devices_outlined, size: 16),
+                          style: sidebarToolStyle,
+                          icon: const Icon(Icons.devices_outlined),
                           label: const Text('Move to another device'),
                         ),
                         const SizedBox(height: 8),
@@ -643,48 +696,29 @@ class _HomeScreenState extends State<HomeScreen> {
                                 onPressed: cabinet.isSyncing
                                     ? null
                                     : () => _handleSyncPressed(context, cabinet),
+                                style: sidebarToolStyle,
                                 icon: cabinet.isSyncing
                                     ? const SizedBox(
-                                        width: 15,
-                                        height: 15,
+                                        width: 16,
+                                        height: 16,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
                                         ),
                                       )
-                                    : const Icon(Icons.sync, size: 16),
-                                label: const Text(
-                                  'Updates',
-                                  style: TextStyle(fontSize: 12.5),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 10,
-                                  ),
-                                ),
+                                    : const Icon(Icons.sync),
+                                label: const Text('Updates'),
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 8),
                             Expanded(
-                              child: OutlinedButton(
-                                onPressed: () =>
-                                    _handleTextScalePressed(context, cabinet),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 10,
-                                  ),
-                                ),
-                                child: Tooltip(
-                                  message:
-                                      'Text size (${cabinet.textScaleLabel})',
-                                  child: const Text(
-                                    'Aa Text',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                              child: Tooltip(
+                                message:
+                                    'Text size (${cabinet.textScaleLabel})',
+                                child: OutlinedButton(
+                                  onPressed: () =>
+                                      _handleTextScalePressed(context, cabinet),
+                                  style: sidebarToolStyle,
+                                  child: const Text('Aa Text'),
                                 ),
                               ),
                             ),
@@ -739,7 +773,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                             Text(
                                               'Pharmacies & Clinics',
                                               style: TextStyle(
-                                                fontSize: 12.5,
+                                                fontSize: TypeScale.xs,
                                                 fontWeight: FontWeight.bold,
                                                 color: isDark
                                                     ? Colors.teal.shade100
@@ -749,7 +783,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                             Text(
                                               'Partner with us • 60-day pilot',
                                               style: TextStyle(
-                                                fontSize: 11,
+                                                fontSize: TypeScale.xs,
                                                 color: theme
                                                     .colorScheme
                                                     .onSurfaceVariant,
@@ -841,8 +875,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Text(
                         'Offline Mode — Displaying cached verification data. Pull to refresh when connection is restored.',
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                          fontSize: TypeScale.xs,
+                          fontWeight: FontWeight.w600,
                           color: Colors.amber.shade900,
                         ),
                       ),
@@ -929,7 +963,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           Text(
                             'Updated: ${cabinet.lastChecked!.split('T')[0]}',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: TypeScale.xs,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -1080,7 +1114,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             'OTC & Supplements (${cabinet.supplements.length})',
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.bold,
-                              fontSize: 15,
+                              fontSize: TypeScale.md,
                             ),
                           ),
                         ],
@@ -1133,6 +1167,9 @@ class _HomeScreenState extends State<HomeScreen> {
               // Leaves room for the floating "Add medication" button on mobile web.
               child: SizedBox(height: isDesktop ? 24 : 92),
             ),
+
+          // Zero-height end marker: its offset is the content height (see _reportPanelHeight).
+          if (isDesktop) SliverToBoxAdapter(child: SizedBox(key: _cabinetEndKey)),
         ],
       ),
     );
@@ -1231,6 +1268,13 @@ class _HomeScreenState extends State<HomeScreen> {
       refillIcon = Icons.event_repeat_rounded;
     }
 
+    // Two label lines (12px x 1.2), never less than the 28px icon plus a 4px margin.
+    final labelRowHeight = (MediaQuery.textScalerOf(context).scale(TypeScale.xs) *
+            TypeScale.headingHeight *
+            2)
+        .clamp(32.0, double.infinity)
+        .ceilToDouble();
+
     Widget buildKpiCard({
       required String label,
       required String value,
@@ -1263,54 +1307,58 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
-                      borderRadius: BorderRadius.circular(8),
+              // Fixed-height label row (room for two lines) so a label that wraps, like
+              // "GENERICS AVAILABLE" in a ~180px tile, doesn't push its value below the others':
+              // every value sits on the same baseline. Scales with the in-app text size.
+              SizedBox(
+                height: labelRowHeight,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(icon, size: 16, color: accent),
                     ),
-                    child: Icon(icon, size: 16, color: accent),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    // Two lines, not an ellipsis: at ~180px per tile "GENERICS AVAILABLE" was cut to "GENERICS AVAILA…"
-                    child: Text(
-                      label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                        color: theme.colorScheme.onSurfaceVariant,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: TypeScale.xs,
+                          height: TypeScale.headingHeight,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.6,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
+                  fontWeight: FontWeight.w700,
                   color: highlight ? accent : theme.colorScheme.onSurface,
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               Text(
                 sublabel,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
-                  height: 1.25,
+                  fontSize: TypeScale.xs,
+                  height: TypeScale.bodyHeight,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -1382,7 +1430,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 Text(
                                   'Stored locally on this device • No ad networks',
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: TypeScale.sm,
                                     fontWeight: FontWeight.w600,
                                     color: theme.colorScheme.primary,
                                   ),
@@ -1395,7 +1443,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           Text(
                             '• FDA/NADAC synced ${cabinet.lastChecked!.split('T')[0]}',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: TypeScale.xs,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -1463,7 +1511,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ];
               // Equal-height tiles in each row (IntrinsicHeight + stretch) even when one label wraps;
-              // below 640px the 4 tiles become a 2x2 grid instead of being squeezed.
+              // below 720px the 4 tiles (~160px each, where labels like "EST. GENERIC GAP" no longer fit in two lines) become a 2x2 grid instead of being squeezed.
               Widget kpiRow(List<Widget> rowCards) => IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1475,7 +1523,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   );
-              if (constraints.maxWidth < 640) {
+              if (constraints.maxWidth < 720) {
                 return Column(
                   children: [
                     kpiRow(cards.sublist(0, 2)),
@@ -1518,7 +1566,7 @@ class _HomeScreenState extends State<HomeScreen> {
             'GENERIC LAUNCH MONITOR',
             style: TextStyle(
               color: Colors.white70,
-              fontSize: 11,
+              fontSize: TypeScale.xs,
               letterSpacing: 1.2,
               fontWeight: FontWeight.bold,
             ),
@@ -1574,14 +1622,14 @@ class _HomeScreenState extends State<HomeScreen> {
         Text(
           value,
           style: TextStyle(
-            fontSize: 18,
+            fontSize: TypeScale.lg,
             fontWeight: FontWeight.bold,
             color: color ?? Colors.white,
           ),
         ),
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: Colors.white70),
+          style: const TextStyle(fontSize: TypeScale.xs, color: Colors.white70),
         ),
       ],
     );
@@ -1643,7 +1691,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       '${next.drugName} — ${next.statusLabel()}$extraText',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 14,
+                        fontSize: TypeScale.sm,
                         color: isDark
                             ? Colors.amber.shade100
                             : Colors.amber.shade900,
@@ -1654,7 +1702,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ? '0 refills remaining — contact your prescriber to renew'
                           : 'Compare local cash prices & free coupons before filling',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: TypeScale.xs,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -1731,7 +1779,7 @@ class _HomeScreenState extends State<HomeScreen> {
               header: true,
               child: const Text(
                 'Your cabinet is empty',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: TypeScale.lg, fontWeight: FontWeight.bold),
               ),
             ),
             const SizedBox(height: 8),
@@ -1740,7 +1788,7 @@ class _HomeScreenState extends State<HomeScreen> {
               'Add the medications you manage, for yourself or someone you care for. '
               'Set dose reminders, track refills, compare cash prices, and get an alert when a generic reaches pharmacies.',
               textAlign: isDesktop ? TextAlign.left : TextAlign.center,
-              style: TextStyle(fontSize: 14, color: muted, height: 1.5),
+              style: TextStyle(fontSize: TypeScale.sm, color: muted, height: 1.5),
             ),
             const SizedBox(height: 18),
             SizedBox(
@@ -1760,7 +1808,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 18),
             Text(
               'Or try a popular prescription:',
-              style: TextStyle(fontSize: 13, color: muted),
+              style: TextStyle(fontSize: TypeScale.sm, color: muted),
             ),
             const SizedBox(height: 8),
             Wrap(

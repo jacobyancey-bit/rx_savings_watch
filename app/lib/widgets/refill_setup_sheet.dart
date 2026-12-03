@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/drug.dart';
 import '../models/refill_info.dart';
 import '../providers/cabinet_provider.dart';
+import '../theme/type_scale.dart';
 
 /// Confirms a medication was added, and offers refill tracking as an optional next step
 /// (instead of opening the refill form before anything is confirmed).
@@ -207,7 +208,7 @@ class _RefillSetupSheetState extends State<RefillSetupSheet> {
                       ),
                       Text(
                         'Stored strictly on this device • Never shared with servers',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                        style: TextStyle(fontSize: TypeScale.xs, color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -340,7 +341,7 @@ class _RefillSetupSheetState extends State<RefillSetupSheet> {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       minimumSize: const Size(0, 32),
                     ),
-                    child: const Text('Clear', style: TextStyle(fontSize: 12)),
+                    child: const Text('Clear', style: TextStyle(fontSize: TypeScale.xs)),
                   ),
               ],
             ),
@@ -385,7 +386,7 @@ class _RefillSetupSheetState extends State<RefillSetupSheet> {
                         Text(
                           'Next refill due ${draft.nextRefillFormatted} (${draft.statusLabel()})',
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: TypeScale.sm,
                             fontWeight: FontWeight.bold,
                             color: isDark ? Colors.teal.shade200 : Colors.teal.shade900,
                           ),
@@ -394,7 +395,7 @@ class _RefillSetupSheetState extends State<RefillSetupSheet> {
                         Text(
                           'Alert starts ${RefillInfo.formatShortDate(draft.reminderDate)} ($_remindDaysBefore days before supply ends)',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: TypeScale.xs,
                             color: isDark ? Colors.teal.shade100 : Colors.teal.shade800,
                           ),
                         ),

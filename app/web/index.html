@@ -41,9 +41,10 @@
   <!-- Keep in sync with MaterialApp.title in lib/main.dart (Flutter overwrites document.title on web). -->
   <title>Medication tracker for caregivers | Rx Savings Watch</title>
   <link rel="canonical" href="https://rx.dangling-dice-studios.com/">
-  <!-- Same Plus Jakarta Sans files the Flutter app bundles (assets/google_fonts/), so the page and app match. -->
+  <!-- Same Plus Jakarta Sans files the Flutter app bundles (pubspec.yaml fonts), so the page and app match.
+       Body (400) and labels (600) are preloaded; 700/800 load on first use (Flutter loads all four at startup). -->
   <link rel="preload" href="assets/assets/google_fonts/PlusJakartaSans-Regular.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="preload" href="assets/assets/google_fonts/PlusJakartaSans-Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/assets/google_fonts/PlusJakartaSans-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -65,9 +66,11 @@
   <link rel="manifest" href="manifest.json">
 
   <style>
+    /* One file per weight the page uses. (600 used to map to the Bold file, so page "semibold"
+       was heavier than the app's.) Weights: 400 body, 600 labels, 700 titles, 800 H1 only. */
     @font-face { font-family: "Plus Jakarta Sans"; font-weight: 400; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-Regular.ttf") format("truetype"); }
-    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 500; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-Medium.ttf") format("truetype"); }
-    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 600 700; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-Bold.ttf") format("truetype"); }
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 600; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-SemiBold.ttf") format("truetype"); }
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 700; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-Bold.ttf") format("truetype"); }
     @font-face { font-family: "Plus Jakarta Sans"; font-weight: 800; font-display: swap; src: url("assets/assets/google_fonts/PlusJakartaSans-ExtraBold.ttf") format("truetype"); }
 
     :root {
@@ -80,6 +83,15 @@
       --footer-ink: #3F4750;
       --container: 1120px;
       --sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      /* The one type scale. Mirrored in lib/theme/type_scale.dart (TypeScale); change both together. */
+      --fs-xs: 12px;   /* labels, fine print */
+      --fs-sm: 14px;   /* secondary body, buttons, nav */
+      --fs-md: 16px;   /* body */
+      --fs-lg: 20px;   /* section titles */
+      --fs-xl: 24px;   /* page titles; H1 on phones */
+      --fs-2xl: 40px;  /* H1 */
+      --lh-body: 1.5;
+      --lh-heading: 1.2;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -99,8 +111,12 @@
       background-color: var(--canvas);
       color: var(--ink);
       font-family: var(--sans);
+      font-size: var(--fs-md);
+      line-height: var(--lh-body);
       -webkit-font-smoothing: antialiased;
     }
+    h1, h2, h3 { line-height: var(--lh-heading); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-sm); }
     a { color: var(--ink); }
     a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
 
@@ -111,16 +127,16 @@
     }
 
     /* Static page (works without JavaScript). The Flutter app is embedded in #rx-app. */
-    .rx-top { border-bottom: 1px solid var(--border); font-size: 14px; }
+    .rx-top { border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
     .rx-top-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 8px; padding-bottom: 8px; }
-    .rx-brand { font-weight: 700; font-size: 16px; display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; white-space: nowrap; }
+    .rx-brand { font-weight: 700; font-size: var(--fs-md); display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; white-space: nowrap; }
     .rx-top-nav { display: flex; align-items: center; gap: 12px; }
     .rx-top-link { display: none; align-items: center; min-height: 44px; padding: 0 6px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; }
     .rx-top-link:hover { color: var(--ink); }
     @media (min-width: 600px) {
       .rx-top-link { display: inline-flex; }
     }
-    .rx-top-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 6px; background: var(--brand); color: #FFFFFF; font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .rx-top-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 6px; background: var(--brand); color: #FFFFFF; font-weight: 600; font-size: var(--fs-sm); text-decoration: none; white-space: nowrap; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
     .rx-top-cta:hover { background: #0A3622; }
     @media (prefers-color-scheme: dark) {
       .rx-top-cta { color: #0A0B0B; }
@@ -130,31 +146,26 @@
     /* Hero on top (intro + Google Play on the left, pricing on the right on desktop,
        stacked on phones), the app in the middle, FAQ & footer below. Always shown in full. */
     .rx-landing { padding-top: 24px; padding-bottom: 24px; display: grid; gap: 24px; }
-    .rx-hero-aside h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0 0 12px; }
+    .rx-hero-aside h2 { font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; margin: 0 0 16px; }
 
-    .rx-eyebrow { font-size: 14px; font-weight: 600; color: var(--brand); margin: 0 0 6px; }
-    .rx-landing h1 { font-size: clamp(26px, 4.5vw, 40px); font-weight: 800; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 10px; max-width: 24ch; }
-    .rx-lead { font-size: 16px; color: var(--muted); max-width: 64ch; margin: 0 0 16px; line-height: 1.5; }
-    .rx-points { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 8px; max-width: 66ch; line-height: 1.45; font-size: 14.5px; }
+    .rx-eyebrow { font-size: var(--fs-sm); font-weight: 600; color: var(--brand); margin: 0 0 8px; }
+    .rx-landing h1 { font-size: var(--fs-xl); font-weight: 800; letter-spacing: -0.025em; margin: 0 0 16px; max-width: 24ch; }
+    @media (min-width: 768px) {
+      .rx-landing h1 { font-size: var(--fs-2xl); }
+    }
+    .rx-lead { font-size: var(--fs-md); color: var(--muted); max-width: 64ch; margin: 0 0 16px; }
+    .rx-points { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 8px; max-width: 66ch; font-size: var(--fs-sm); }
     .rx-points li { padding-left: 12px; border-left: 3px solid var(--brand); }
     .rx-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-    .rx-cta a.rx-open { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px; border-radius: 6px; background: var(--brand); color: #FFFFFF; font-weight: 600; font-size: 15px; text-decoration: none; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
-    .rx-cta a.rx-open:hover { background: #0A3622; }
     .rx-cta a.rx-play { display: inline-flex; align-items: center; height: 48px; }
     .rx-cta img { height: 48px; width: auto; display: block; }
-    @media (prefers-color-scheme: dark) {
-      .rx-cta a.rx-open { color: #0A0B0B; }
-      .rx-cta a.rx-open:hover { background: #2BB884; }
-    }
     .rx-noscript a { color: var(--ink); font-weight: 600; }
 
-    .rx-app-frame { max-width: var(--container); width: 100%; margin: 0 auto; }
-    #rx-app { position: relative; height: 100vh; height: 100dvh; min-height: 660px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    /* The app panel sits in the same .rx-wrap container as the header, hero and FAQ, so all
+       their left edges line up at every width. */
+    #rx-app { position: relative; height: 100vh; height: 100dvh; min-height: 660px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     @media (min-width: 900px) {
       .rx-landing { padding-top: 32px; padding-bottom: 32px; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 48px; align-items: start; }
-      .rx-lead { font-size: 17px; }
-      .rx-app-frame { padding-left: 24px; padding-right: 24px; }
-      #rx-app { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     }
     /* Shorter panel once the app uses its sidebar layout. Flutter switches when the panel
        itself is >= 960px wide, so .rx-app-wide is set from the panel's measured width (script
@@ -163,40 +174,43 @@
     /* Tall enough for the medication page and bottom sheets without scrolling inside a
        small box. (A shorter "empty cabinet" height used to stick even after adding a
        medication, leaving ~330px of usable space.) */
-    #rx-app.rx-app-wide { height: min(85dvh, 760px); min-height: 600px; }
+    /* On the cabinet tab the app reports its content height (--rx-content-h, set by
+       window.rxSetAppContentHeight below), so one medication doesn't leave an empty band.
+       Other tabs, pages and bottom sheets clear it and get the full height again. */
+    #rx-app.rx-app-wide { height: min(85vh, 760px); height: min(85dvh, 760px, var(--rx-content-h, 760px)); min-height: 520px; }
 
     /* Pricing cards (in the hero's right column) */
     .rx-plan-grid { display: grid; gap: 16px; }
     @media (min-width: 600px) and (max-width: 899px) {
       .rx-plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    .rx-plan { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 20px 22px; line-height: 1.5; display: flex; flex-direction: column; gap: 10px; }
-    .rx-plan h3 { font-size: 18px; margin: 0; }
+    /* Intro text and list items share one size, line height and color; list items share one gap. */
+    .rx-plan { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 24px; font-size: var(--fs-sm); line-height: var(--lh-body); display: flex; flex-direction: column; gap: 12px; }
+    .rx-plan h3 { font-size: var(--fs-md); font-weight: 700; margin: 0; }
     .rx-plan p { margin: 0; color: var(--muted); }
-    .rx-plan ul { margin: 0; padding-left: 18px; color: var(--muted); }
-    .rx-plan li { margin-bottom: 4px; }
+    .rx-plan ul { margin: 0; padding-left: 18px; color: var(--muted); display: grid; gap: 8px; }
     .rx-price { color: var(--ink); font-weight: 700; }
-    .rx-trial-btn { margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--brand); color: var(--brand); font-weight: 600; font-size: 14px; text-decoration: none; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .rx-trial-btn { margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--brand); color: var(--brand); font-weight: 600; font-size: var(--fs-sm); text-decoration: none; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); }
     .rx-trial-btn:hover { background: var(--brand); color: #FFFFFF; }
     @media (prefers-color-scheme: dark) {
       .rx-trial-btn:hover { color: #0A0B0B; }
     }
 
-    .rx-noscript { padding: 24px; max-width: 60ch; margin: 0 auto; line-height: 1.5; }
+    .rx-noscript { padding: 24px; max-width: 60ch; margin: 0 auto; }
 
     .rx-faq { padding-top: 32px; padding-bottom: 36px; }
     .rx-faq-list { width: 100%; }
-    .rx-faq h2 { font-size: 24px; letter-spacing: -0.015em; margin: 0 0 16px; }
+    .rx-faq h2 { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.015em; margin: 0 0 16px; }
     .rx-faq details { border-top: 1px solid var(--border); padding: 4px 0; }
     .rx-faq details:last-of-type { border-bottom: 1px solid var(--border); }
-    .rx-faq summary { cursor: pointer; font-weight: 600; padding: 12px 0; line-height: 1.4; min-height: 44px; display: flex; align-items: center; }
-    .rx-faq details p { margin: 0 0 14px; color: var(--muted); line-height: 1.55; max-width: 72ch; }
+    .rx-faq summary { cursor: pointer; font-weight: 600; padding: 12px 0; min-height: 44px; display: flex; align-items: center; }
+    .rx-faq details p { margin: 0 0 16px; color: var(--muted); max-width: 72ch; }
 
-    .rx-footer { border-top: 1px solid var(--border); padding-top: 24px; padding-bottom: 28px; font-size: 14px; color: var(--footer-ink); }
+    .rx-footer { border-top: 1px solid var(--border); padding-top: 24px; padding-bottom: 32px; font-size: var(--fs-sm); color: var(--footer-ink); }
     .rx-footer-inner { display: grid; gap: 12px; }
     .rx-footer nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
     .rx-footer nav a { color: var(--ink); font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; padding: 6px 2px; }
-    .rx-footer p { margin: 0; line-height: 1.55; max-width: 82ch; }
+    .rx-footer p { margin: 0; max-width: 82ch; }
     .rx-footer p a { color: var(--ink); font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; }
 
     /* Boot shell: only shown when JavaScript runs; removed once Flutter mounts */
@@ -211,7 +225,7 @@
       gap: 12px;
       background: var(--canvas);
       color: var(--muted);
-      font-size: 14px;
+      font-size: var(--fs-sm);
       z-index: 9999;
       transition: opacity 180ms ease-out;
     }
@@ -294,7 +308,7 @@
       </aside>
     </section>
 
-    <div class="rx-app-frame">
+    <div class="rx-wrap">
       <section id="rx-app" aria-label="Rx Savings Watch web app">
         <noscript>
           <div class="rx-noscript">
@@ -398,6 +412,23 @@
         syncWide();
         new ResizeObserver(syncWide).observe(appEl);
       }
+      // Called by the Flutter app (lib/services/panel_height_web.dart) with the cabinet tab's
+      // content height in CSS px, or null when it needs the full panel (other tabs, pages,
+      // bottom sheets). When the panel grows while its bottom edge is in view, keep it in view
+      // so a bottom sheet opening at the panel's foot isn't pushed below the window.
+      window.rxSetAppContentHeight = function (px) {
+        if (!appEl) return;
+        var bottomBefore = appEl.getBoundingClientRect().bottom;
+        if (typeof px === 'number' && isFinite(px)) {
+          appEl.style.setProperty('--rx-content-h', Math.ceil(px + 2) + 'px'); // + the 1px borders
+        } else {
+          appEl.style.removeProperty('--rx-content-h');
+        }
+        var rect = appEl.getBoundingClientRect();
+        if (rect.bottom > bottomBefore && bottomBefore <= window.innerHeight && rect.bottom > window.innerHeight) {
+          appEl.scrollIntoView({ block: 'nearest' });
+        }
+      };
     })();
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('rx-boot-shell');

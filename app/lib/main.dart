@@ -128,6 +128,9 @@ class RxSavingsWatchApp extends StatelessWidget {
       colorScheme: const ColorScheme.light(
         primary: primary,
         onPrimary: Colors.white,
+        // Pale mint, not the default (primary): selected nav items put primary text on it.
+        primaryContainer: Color(0xFFD1FAE5),
+        onPrimaryContainer: primary,
         secondary: Color(0xFF1E293B),
         onSecondary: Colors.white,
         surface: surface,

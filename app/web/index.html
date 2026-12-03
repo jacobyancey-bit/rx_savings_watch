@@ -127,14 +127,10 @@
       .rx-top-cta:hover { background: #2BB884; }
     }
 
-    /* Compact hero above the app; pricing & FAQ below the app on all viewports */
-    .rx-landing { padding-top: 24px; padding-bottom: 24px; }
-    .rx-landing.rx-collapsed { padding-top: 10px; padding-bottom: 10px; }
-    .rx-landing.rx-collapsed .rx-hero-full { display: none; }
-    .rx-hero-bar { display: none; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
-    .rx-landing.rx-collapsed .rx-hero-bar { display: flex; }
-    .rx-hero-toggle { background: none; border: 1px solid var(--border); color: var(--ink); font-family: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 12px; border-radius: 6px; cursor: pointer; }
-    .rx-hero-toggle:hover { border-color: var(--brand); }
+    /* Hero on top (intro + Google Play on the left, pricing on the right on desktop,
+       stacked on phones), the app in the middle, FAQ & footer below. Always shown in full. */
+    .rx-landing { padding-top: 24px; padding-bottom: 24px; display: grid; gap: 24px; }
+    .rx-hero-aside h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0 0 12px; }
 
     .rx-eyebrow { font-size: 14px; font-weight: 600; color: var(--brand); margin: 0 0 6px; }
     .rx-landing h1 { font-size: clamp(26px, 4.5vw, 40px); font-weight: 800; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 10px; max-width: 24ch; }
@@ -155,9 +151,8 @@
     .rx-app-frame { max-width: var(--container); width: 100%; margin: 0 auto; }
     #rx-app { position: relative; height: 100vh; height: 100dvh; min-height: 660px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
     @media (min-width: 900px) {
-      .rx-landing { padding-top: 28px; padding-bottom: 24px; }
+      .rx-landing { padding-top: 32px; padding-bottom: 32px; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 48px; align-items: start; }
       .rx-lead { font-size: 17px; }
-      .rx-points { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none; gap: 16px; margin-bottom: 20px; }
       .rx-app-frame { padding-left: 24px; padding-right: 24px; }
       #rx-app { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     }
@@ -170,11 +165,9 @@
        medication, leaving ~330px of usable space.) */
     #rx-app.rx-app-wide { height: min(85dvh, 760px); min-height: 600px; }
 
-    /* Pricing section below the app (shared container alignment) */
-    .rx-pricing { padding-top: 28px; padding-bottom: 12px; }
-    .rx-pricing h2 { font-size: 24px; letter-spacing: -0.015em; margin: 0 0 16px; }
+    /* Pricing cards (in the hero's right column) */
     .rx-plan-grid { display: grid; gap: 16px; }
-    @media (min-width: 760px) {
+    @media (min-width: 600px) and (max-width: 899px) {
       .rx-plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .rx-plan { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 20px 22px; line-height: 1.5; display: flex; flex-direction: column; gap: 10px; }
@@ -260,11 +253,7 @@
   </header>
   <main>
     <section class="rx-landing rx-wrap" id="rxHero" aria-labelledby="rxTitle">
-      <div class="rx-hero-bar">
-        <span>Medication tracker &amp; generic savings for caregivers — stored locally on this device.</span>
-        <button type="button" class="rx-hero-toggle" id="rxHeroExpand" aria-expanded="false">Show overview</button>
-      </div>
-      <div class="rx-hero-full">
+      <div class="rx-hero-main">
         <p class="rx-eyebrow">Medication tracker &amp; generic savings for caregivers</p>
         <h1 id="rxTitle">Manage meds and find real generic savings for everyone you care for</h1>
         <p class="rx-lead">Keep each person&rsquo;s medications, dose reminders, and refill dates in one place &mdash; and compare cash prices, free pharmacy coupons, and FDA-verified generic launches.</p>
@@ -279,6 +268,30 @@
           </a>
         </div>
       </div>
+      <aside class="rx-hero-aside" id="pricing" aria-labelledby="pricingTitle">
+        <h2 id="pricingTitle">Plans &amp; pricing</h2>
+        <div class="rx-plan-grid">
+          <div class="rx-plan">
+            <h3>Free</h3>
+            <p>Everything most families need, with no account required:</p>
+            <ul>
+              <li>Up to 12 separate family medication cabinets</li>
+              <li>Prescription &amp; OTC lists, dose reminders, and refill countdowns</li>
+              <li>Cash &amp; pharmacy coupon comparisons, FDA generic launch &amp; shortage alerts</li>
+            </ul>
+          </div>
+          <div class="rx-plan">
+            <h3>Caregiver Plus</h3>
+            <p><span class="rx-price">$2.99/month or $19.99/year</span> on Android, with a 7-day free trial.</p>
+            <ul>
+              <li>Unlimited family cabinets (beyond the 12 included free)</li>
+              <li>Priority generic launch &amp; FDA shortage alerts</li>
+              <li>Billed via Google Play &mdash; no Rx Savings Watch account needed</li>
+            </ul>
+            <a class="rx-trial-btn" href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_caregiver_plus_trial" target="_blank" rel="noopener noreferrer">Start 7-day free trial on Google Play</a>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <div class="rx-app-frame">
@@ -295,31 +308,6 @@
         </div>
       </section>
     </div>
-
-    <section class="rx-pricing rx-wrap" id="pricing" aria-labelledby="pricingTitle">
-      <h2 id="pricingTitle">Plans &amp; pricing</h2>
-      <div class="rx-plan-grid">
-        <div class="rx-plan">
-          <h3>Free</h3>
-          <p>Everything most families need, with no account required:</p>
-          <ul>
-            <li>Up to 12 separate family medication cabinets</li>
-            <li>Prescription &amp; OTC lists, dose reminders, and refill countdowns</li>
-            <li>Cash &amp; pharmacy coupon comparisons, FDA generic launch &amp; shortage alerts</li>
-          </ul>
-        </div>
-        <div class="rx-plan">
-          <h3>Caregiver Plus</h3>
-          <p><span class="rx-price">$2.99/month or $19.99/year</span> on Android, with a 7-day free trial.</p>
-          <ul>
-            <li>Unlimited family cabinets (beyond the 12 included free)</li>
-            <li>Priority generic launch &amp; FDA shortage alerts</li>
-            <li>Billed via Google Play &mdash; no Rx Savings Watch account needed</li>
-          </ul>
-          <a class="rx-trial-btn" href="https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx&amp;utm_source=website&amp;utm_campaign=rx_caregiver_plus_trial" target="_blank" rel="noopener noreferrer">Start 7-day free trial on Google Play</a>
-        </div>
-      </div>
-    </section>
 
     <!-- Keep in sync with the in-app FAQ sheet in lib/widgets/home_footer_section.dart (shown on Android). -->
     <section class="rx-faq rx-wrap" id="faq" aria-labelledby="faqTitle">
@@ -398,30 +386,7 @@
   </footer>
   <script>
     (function () {
-      var hasSaved = false;
-      try {
-        var raw = localStorage.getItem('flutter.rx_savings_cabinets_v2');
-        if (raw) {
-          var parsed = JSON.parse(raw);
-          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-          hasSaved = Array.isArray(parsed) && parsed.some(function (c) {
-            return (c && Array.isArray(c.drugs) && c.drugs.length > 0) ||
-                   (c && Array.isArray(c.supplements) && c.supplements.length > 0);
-          });
-        }
-      } catch (_) {}
       var appEl = document.getElementById('rx-app');
-      if (hasSaved) {
-        var hero = document.getElementById('rxHero');
-        var btn = document.getElementById('rxHeroExpand');
-        if (hero && btn) {
-          hero.classList.add('rx-collapsed');
-          btn.addEventListener('click', function () {
-            hero.classList.remove('rx-collapsed');
-            btn.setAttribute('aria-expanded', 'true');
-          });
-        }
-      }
       // Must match `MediaQuery.sizeOf(context).width >= 960` in lib/screens/home_screen.dart.
       // clientWidth is the panel's inner width, the same size Flutter lays out in. Changing
       // the height never changes the width, so this can't loop. Without ResizeObserver the

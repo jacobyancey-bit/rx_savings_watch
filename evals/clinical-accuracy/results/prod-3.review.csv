@@ -1,0 +1,13 @@
+id,category,query,issue,expected,actual
+G01,generic_available,Lipitor,"stale_price(2025-12-17,348d)","match=['lipitor', 'atorvastatin'], gen=True","top1=Lipitor, gen=True"
+G02,generic_available,Crestor,"stale_price(2025-12-17,348d)","match=['crestor', 'rosuvastatin'], gen=True","top1=Crestor, gen=True"
+G03,generic_available,Synthroid,"stale_price(2025-12-17,348d)","match=['synthroid', 'levothyroxine'], gen=True","top1=Synthroid, gen=True"
+G04,generic_available,Plavix,"stale_price(2025-12-17,348d)","match=['plavix', 'clopidogrel'], gen=True","top1=Plavix, gen=True"
+G05,generic_available,Norvasc,"stale_price(2025-12-17,348d)","match=['norvasc', 'amlodipine'], gen=True","top1=Norvasc, gen=True"
+G06,generic_available,Zoloft,"stale_price(2025-12-17,348d)","match=['zoloft', 'sertraline'], gen=True","top1=Zoloft, gen=True"
+G08,generic_available,Lexapro,"stale_price(2025-12-17,348d)","match=['lexapro', 'escitalopram'], gen=True","top1=Lexapro, gen=True"
+G09,generic_available,Lyrica,"stale_price(2025-12-17,348d)","match=['lyrica', 'pregabalin'], gen=True","top1=Lyrica, gen=True"
+G10,generic_available,Celebrex,"stale_price(2025-12-17,348d)","match=['celebrex', 'celecoxib'], gen=True","top1=Celebrex, gen=True"
+G11,generic_available,Adderall,"stale_price(2026-01-01,333d)","match=['adderall', 'amphetamine', 'dextroamphetamine'], gen=True","top1=Adderall Xr, gen=True"
+G15,generic_available,Losartan,"stale_price(2025-12-17,348d)","match=['losartan', 'cozaar'], gen=True","top1=Cozaar, gen=True"
+G17,generic_available,Gabapentin,"stale_price(2026-01-07,327d)","match=['gabapentin', 'neurontin'], gen=True","top1=Neurontin, gen=True"

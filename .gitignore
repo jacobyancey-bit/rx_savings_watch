@@ -8,3 +8,7 @@ server/data/*.sqlite
 *.sqlite
 server/public/*
 !server/public/.gitkeep
+
+# Python bytecode caches
+__pycache__/
+*.pyc

@@ -16,6 +16,10 @@ void showAddedSnackBar(BuildContext context, Drug drug) {
       content: Text('${drug.displayName} added to your cabinet'),
       behavior: SnackBarBehavior.floating,
       duration: const Duration(seconds: 6),
+      // Flutter keeps SnackBars with an action on screen until tapped unless told otherwise;
+      // this is an optional nudge, so let it time out and offer a close button.
+      persist: false,
+      showCloseIcon: true,
       action: SnackBarAction(
         label: 'Track refills',
         onPressed: () {

@@ -1,0 +1,63 @@
+{
+  "total_cases": 59,
+  "total_passed": 59,
+  "overall_pass_rate": 1.0,
+  "search": {
+    "total": 53,
+    "top1_hits": 53,
+    "top1_rate": 1.0,
+    "top3_hits": 53,
+    "top3_rate": 1.0
+  },
+  "generic_status": {
+    "tp": 22,
+    "fp": 0,
+    "fn": 0,
+    "tn": 15,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+  },
+  "negative_rejection": {
+    "passed": 6,
+    "total": 6,
+    "rate": 1.0
+  },
+  "pricing_sanity": {
+    "valid": 15,
+    "checked": 15,
+    "rate": 1.0,
+    "stale_or_undated": 0,
+    "max_age_days": 45
+  },
+  "wrong_drug_unscored": 0,
+  "latency_ms": {
+    "search_p50": 211.86,
+    "search_p95": 512.28,
+    "check_p50": 210.04,
+    "check_p95": 330.01
+  },
+  "by_category": {
+    "generic_available": {
+      "total": 22,
+      "passed": 22
+    },
+    "brand_only": {
+      "total": 15,
+      "passed": 15
+    },
+    "generic_name_lookup": {
+      "total": 8,
+      "passed": 8
+    },
+    "typo_resilience": {
+      "total": 8,
+      "passed": 8
+    },
+    "negative_non_drugs": {
+      "total": 6,
+      "passed": 6
+    }
+  },
+  "misses_count": 0
+}

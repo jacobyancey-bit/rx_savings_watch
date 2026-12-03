@@ -99,6 +99,7 @@ def run_eval(cases: list[dict], base_url: str, skip_live: bool = False) -> list[
 
         rec = {
             "id": case["id"],
+            "run_date": time.strftime("%Y-%m-%d"),
             "category": case["category"],
             "query": case["query"],
             "allow_live": allow_live,

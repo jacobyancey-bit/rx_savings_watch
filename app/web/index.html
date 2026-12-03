@@ -414,18 +414,21 @@
       }
       // Called by the Flutter app (lib/services/panel_height_web.dart) with the cabinet tab's
       // content height in CSS px, or null when it needs the full panel (other tabs, pages,
-      // bottom sheets). When the panel grows while its bottom edge is in view, keep it in view
-      // so a bottom sheet opening at the panel's foot isn't pushed below the window.
+      // bottom sheets). When the panel grows while the user is looking at it (its top is on
+      // screen) and its foot ends up below the window, scroll it fully into view: bottom
+      // sheets open at the panel's foot. The panel is at most 85dvh, so it always fits.
       window.rxSetAppContentHeight = function (px) {
         if (!appEl) return;
-        var bottomBefore = appEl.getBoundingClientRect().bottom;
+        var heightBefore = appEl.getBoundingClientRect().height;
         if (typeof px === 'number' && isFinite(px)) {
           appEl.style.setProperty('--rx-content-h', Math.ceil(px + 2) + 'px'); // + the 1px borders
         } else {
           appEl.style.removeProperty('--rx-content-h');
         }
         var rect = appEl.getBoundingClientRect();
-        if (rect.bottom > bottomBefore && bottomBefore <= window.innerHeight && rect.bottom > window.innerHeight) {
+        var vh = window.innerHeight;
+        // Compare with 1px of slack: rects are fractional (a bottom "at" the window edge can be 900.4).
+        if (rect.height > heightBefore + 1 && rect.top < vh && rect.bottom > vh + 1) {
           appEl.scrollIntoView({ block: 'nearest' });
         }
       };

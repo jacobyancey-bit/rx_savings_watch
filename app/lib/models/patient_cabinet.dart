@@ -7,7 +7,8 @@ class PatientCabinet {
   static const String defaultId = 'default';
   static const String defaultName = 'My Cabinet';
   static const int maxNameLength = 32;
-  static const int maxCabinets = 12;
+  static const int freeMaxCabinets = 1;
+  static const int maxCabinets = 25;
 
   static const List<int> palette = [
     0xFF00796B, // Teal (default)

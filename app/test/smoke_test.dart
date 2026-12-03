@@ -15,6 +15,15 @@ import 'package:rx_savings_watch/screens/search_screen.dart';
 import 'package:rx_savings_watch/services/api_service.dart';
 import 'package:rx_savings_watch/services/notification_service.dart';
 import 'package:rx_savings_watch/services/storage_service.dart';
+import 'package:rx_savings_watch/services/subscription_service.dart';
+
+class _SmokePlusSubscriptionService extends SubscriptionService {
+  @override
+  bool get isCaregiverPlus => true;
+
+  @override
+  bool get isSupported => true;
+}
 
 class _SmokeStorageService extends StorageService {
   List<PatientCabinet> cabinets = [];
@@ -183,9 +192,14 @@ void main() {
         notificationService: notifs,
       );
 
+      final sub = _SmokePlusSubscriptionService();
+
       await tester.pumpWidget(
-        ChangeNotifierProvider<CabinetProvider>.value(
-          value: provider,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<CabinetProvider>.value(value: provider),
+            ChangeNotifierProvider<SubscriptionService>.value(value: sub),
+          ],
           child: const MaterialApp(home: HomeScreen()),
         ),
       );
@@ -322,9 +336,14 @@ void main() {
         notificationService: notifs,
       );
 
+      final sub = _SmokePlusSubscriptionService();
+
       await tester.pumpWidget(
-        ChangeNotifierProvider<CabinetProvider>.value(
-          value: provider,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<CabinetProvider>.value(value: provider),
+            ChangeNotifierProvider<SubscriptionService>.value(value: sub),
+          ],
           child: const MaterialApp(home: HomeScreen()),
         ),
       );

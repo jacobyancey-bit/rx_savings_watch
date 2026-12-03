@@ -218,12 +218,18 @@ class CabinetProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  static int cabinetLimit({required bool isPlus}) =>
+      isPlus ? PatientCabinet.maxCabinets : PatientCabinet.freeMaxCabinets;
+
+  bool canCreateCabinet({required bool isPlus}) =>
+      _cabinets.length < cabinetLimit(isPlus: isPlus);
+
   Future<PatientCabinet?> createCabinet({
     required String name,
     int? colorValue,
-    bool unlimited = false,
+    bool isPlus = false,
   }) async {
-    if (!unlimited && _cabinets.length >= PatientCabinet.maxCabinets) return null;
+    if (!canCreateCabinet(isPlus: isPlus)) return null;
     final cleanName = PatientCabinet.sanitizeName(name, fallback: '');
     if (cleanName.isEmpty) return null;
 

@@ -377,6 +377,47 @@ function filterRxNormConcepts(concepts, { brandName = null, expectedIngredients 
 }
 
 /**
+ * True when RxNav lists at least one active NDC for the concept, false when it lists none,
+ * null when RxNav could not be reached (callers treat unknown as marketed).
+ */
+async function rxcuiHasActiveNdcs(rxcui) {
+  const data = await fetchJsonSafe(`https://rxnav.nlm.nih.gov/REST/rxcui/${encodeURIComponent(rxcui)}/ndcs.json`);
+  if (!data) return null;
+  const ndcs = data?.ndcGroup?.ndcList?.ndc;
+  return Array.isArray(ndcs) && ndcs.length > 0;
+}
+
+/**
+ * Plain generic lookups prefer immediate-release concepts (filterRxNormConcepts), but RxNorm keeps
+ * unmarketed IR concepts active for decades: "omeprazole 20 MG Oral Tablet" (389172) has had no NDC
+ * since 2005, so "Omeprazole" resolved to a plain tablet and the DR-only generic market was filtered
+ * out as a release-class mismatch. When the list also offers a DR/ER retail form, drop the IR
+ * concepts if none of them is sold. Stops at the first marketed IR concept to bound RxNav calls.
+ * Only concepts with the requested ingredients count: the marketed omeprazole / sodium bicarbonate
+ * IR capsule (Zegerid) says nothing about whether plain omeprazole tablets are sold.
+ */
+async function dropUnmarketedIrConcepts(concepts, { expectedIngredients = [], hasActiveNdcs = rxcuiHasActiveNdcs } = {}) {
+  if (!Array.isArray(concepts) || concepts.length === 0) return concepts;
+  const isRetail = (p) => {
+    const f = extractRxNormDosageForm(p.name);
+    return Boolean(f && f !== 'injection');
+  };
+  const isModified = (p) => RXNORM_ER_CONCEPT_REGEX.test(p.name || '') || RXNORM_DR_CONCEPT_REGEX.test(p.name || '');
+  const isCandidate = (p) => filterRxNormConcepts([p], { expectedIngredients }).length > 0;
+  const isIrRetail = (p) =>
+    !isModified(p) && !RXNORM_ODT_CONCEPT_REGEX.test(p.name || '') && isRetail(p) && isCandidate(p);
+
+  const irRetail = concepts.filter(isIrRetail);
+  if (irRetail.length === 0) return concepts;
+  if (!concepts.some(p => isModified(p) && isRetail(p) && isCandidate(p))) return concepts;
+
+  for (const p of irRetail) {
+    if ((await hasActiveNdcs(p.rxcui)) !== false) return concepts;
+  }
+  return concepts.filter(p => !isIrRetail(p));
+}
+
+/**
  * 1. NLM RxNav: Resolve a drug name to a canonical RxNorm concept (strictly matching brand & ingredient count).
  */
 async function fetchRxNormConcept(brandName, genericName, expectedIngredients = null) {
@@ -407,7 +448,10 @@ async function fetchRxNormConcept(brandName, genericName, expectedIngredients = 
       const group = groups.find(g => g.tty === tty && Array.isArray(g.conceptProperties) && g.conceptProperties.length > 0);
       if (!group) continue;
 
-      const filtered = filterRxNormConcepts(group.conceptProperties, {
+      const pool = tty === 'SCD'
+        ? await dropUnmarketedIrConcepts(group.conceptProperties, { expectedIngredients: expected })
+        : group.conceptProperties;
+      const filtered = filterRxNormConcepts(pool, {
         brandName: tty === 'SBD' || tty === 'BPCK' ? brandName : null,
         expectedIngredients: expected,
       });
@@ -2287,6 +2331,7 @@ module.exports = {
   resolveCanonicalDosageForm,
   strengthIndexedBrandBase,
   resolveRxNormBrandForBase,
+  dropUnmarketedIrConcepts,
   extractRxNormStrength,
   matchesNadacIngredientProfile,
   buildNadacQueryTokens,

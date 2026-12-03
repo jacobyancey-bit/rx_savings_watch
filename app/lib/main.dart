@@ -381,6 +381,20 @@ class RxSavingsWatchApp extends StatelessWidget {
       chipTheme: ChipThemeData(
         selectedColor: const Color(0xFF064E3B),
         checkmarkColor: primary,
+        // Without this, selected chips took colorScheme.onSecondaryContainer, which falls back
+        // to onSecondary (dark navy): dark text on the dark-green selected background.
+        labelStyle: TextStyle(
+          fontFamily: TypeScale.fontFamily,
+          fontSize: TypeScale.sm,
+          fontWeight: FontWeight.w600,
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? inkSecondary
+                : states.contains(WidgetState.selected)
+                ? const Color(0xFFD1FAE5)
+                : ink,
+          ),
+        ),
         side: WidgetStateBorderSide.resolveWith(
           (states) =>
               states.contains(WidgetState.focused) ||

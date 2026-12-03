@@ -163,7 +163,9 @@
 
     /* The app panel sits in the same .rx-wrap container as the header, hero and FAQ, so all
        their left edges line up at every width. */
-    #rx-app { position: relative; height: 100vh; height: 100dvh; min-height: 660px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    /* Full-screen app on phones. The 660px floor keeps it usable on short windows, but never
+       taller than the screen: on a 360x640 phone it cut off the tab bar and sheet footers. */
+    #rx-app { position: relative; height: 100vh; height: 100dvh; min-height: min(660px, 100vh); min-height: min(660px, 100dvh); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     @media (min-width: 900px) {
       .rx-landing { padding-top: 32px; padding-bottom: 32px; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 48px; align-items: start; }
     }

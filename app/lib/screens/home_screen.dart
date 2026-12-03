@@ -959,6 +959,22 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
+                        // Phone: way in to OTC & supplements before that section exists (desktop
+                        // uses the sidebar; the empty state has its own link). It lives up here, not
+                        // after the cards, where the floating "Add medication" button covered it.
+                        if (cabinet.cabinet.isNotEmpty && cabinet.supplements.isEmpty)
+                          TextButton.icon(
+                            onPressed: () => AddSupplementSheet.show(context),
+                            icon: const Icon(Icons.spa_outlined, size: 17),
+                            label: const Text('Add OTC / supplement'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                          ),
                         if (cabinet.lastChecked != null)
                           Text(
                             'Updated: ${cabinet.lastChecked!.split('T')[0]}',
@@ -1075,24 +1091,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ];
               }(),
 
-            // Phone: way in to OTC & supplements before the section exists (desktop uses the sidebar).
-            if (!isDesktop && cabinet.supplements.isEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => AddSupplementSheet.show(context),
-                      icon: const Icon(Icons.spa_outlined, size: 18),
-                      label: const Text('Add OTC / supplement'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
 
             // Clean, separated OTC & Supplements section (hidden until used)
             if (cabinet.supplements.isNotEmpty) ...[

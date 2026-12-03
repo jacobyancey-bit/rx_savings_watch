@@ -1881,6 +1881,40 @@ async function resolveRxNormBrandForBase(base, activeIngredientNames) {
 }
 
 /**
+ * OpenFDA dosage_form a query's own form word asks for, mirroring filterRxNormConcepts:
+ * "HFA" is a metered dose inhaler ("AEROSOL, METERED"), "ODT"/"SoluTab" a disintegrating tablet.
+ */
+const QUERY_FORM_REQUESTS = [
+  { query: /\bhfa\b/i, ndcForm: /\bAEROSOL\b/i },
+  { query: BRAND_ODT_REQUEST_REGEX, ndcForm: /\bDISINTEGRATING\b/i },
+];
+
+/**
+ * False when the query asks for a form that no product in the payload has. The loose one-word
+ * fallback otherwise swaps a discontinued product for a sibling: "ProAir HFA" (no active NDCs)
+ * became the ProAir Digihaler from the "ProAir" search. Rejecting it sends the query down the
+ * discontinued-brand path (RxNorm ingredients -> active generic NDCs).
+ */
+function ndcPayloadHasRequestedForm(payload, query) {
+  const list = payload?.results || [];
+  return QUERY_FORM_REQUESTS
+    .filter(req => req.query.test(query))
+    .every(req => list.some(r => req.ndcForm.test(r.dosage_form || '')));
+}
+
+/**
+ * True when an OpenFDA brand_name is just the generic name, salt included or not. Generic
+ * labelers list warfarin as brand "Warfarin Sodium" while the canonical generic is "warfarin";
+ * an exact string compare made "Warfarin" a branded drug named "Warfarin Sodium".
+ */
+function isGenericNameAsBrand(rawBrand, canonicalGeneric) {
+  if (!rawBrand || !canonicalGeneric) return false;
+  if (rawBrand.trim().toLowerCase() === canonicalGeneric.trim().toLowerCase()) return true;
+  const brandNorm = normalizeIngredientName(rawBrand);
+  return Boolean(brandNorm) && brandNorm === normalizeIngredientName(canonicalGeneric);
+}
+
+/**
  * Resolve canonical drugs.generic_name from the selected primary OpenFDA NDC record.
  * Strips FDA 4-letter biosimilar suffixes (e.g. "adalimumab-bwwd") when resolving a
  * reference biologic brand (e.g. "Humira") that fell back to a biosimilar listing,
@@ -1949,7 +1983,7 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
     const looseData = await fetchJsonSafe(
       `https://api.fda.gov/drug/ndc.json?search=finished:true+AND+(brand_name:${loose}+OR+generic_name:${loose})&limit=100`
     );
-    if (hasIngredientMatchingNdc(looseData)) {
+    if (hasIngredientMatchingNdc(looseData) && ndcPayloadHasRequestedForm(looseData, clean)) {
       ndcData = looseData;
     }
   }
@@ -2099,7 +2133,7 @@ async function discoverAndIngestDrug(db, rawQuery, options = {}) {
     const ingredientNames = (primary.active_ingredients || []).map(a => a.name || '');
     rawBrand = (await resolveRxNormBrandForBase(strengthBase, ingredientNames)) || strengthBase;
   }
-  const isUnbrandedGeneric = !legacyBrandAlias && rawBrand && rawBrand.toLowerCase() === canonicalGeneric;
+  const isUnbrandedGeneric = !legacyBrandAlias && isGenericNameAsBrand(rawBrand, canonicalGeneric);
   const canonicalBrand = legacyBrandAlias || (isUnbrandedGeneric ? null : (rawBrand ? toTitleCase(rawBrand) : null));
   const dosageForm = primary.dosage_form ? primary.dosage_form.toLowerCase() : null;
 
@@ -2292,6 +2326,8 @@ module.exports = {
   buildNadacQueryTokens,
   ndcRecordMatchesExpected,
   resolveCanonicalGenericName,
+  isGenericNameAsBrand,
+  ndcPayloadHasRequestedForm,
   canonicalizeStrength,
   dedupeStrengths,
 };

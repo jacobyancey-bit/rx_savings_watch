@@ -376,7 +376,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Material(
             color: selected
                 ? theme.colorScheme.primaryContainer.withValues(
-                    alpha: isDark ? 0.45 : 0.75,
+                    alpha: isDark ? 0.45 : 1,
                   )
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(12),

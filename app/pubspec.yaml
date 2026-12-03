@@ -46,7 +46,6 @@ dependencies:
   flutter_timezone: ^5.1.1
   purchases_flutter: ^12.0.0
   purchases_ui_flutter: ^12.0.0
-  google_fonts: ^8.2.1
 
 dev_dependencies:
   flutter_test:
@@ -74,8 +73,23 @@ flutter:
 
   assets:
     - assets/icon/
-    # Plus Jakarta Sans, bundled so the app never downloads fonts from Google at runtime (OFL, see OFL.txt)
-    - assets/google_fonts/
+    - assets/google_fonts/OFL.txt
+
+  # Plus Jakarta Sans (OFL, see OFL.txt), bundled so the app never downloads fonts at runtime.
+  # web/index.html loads these same files by URL (assets/assets/google_fonts/...), so the
+  # landing page and the app share one download. Weights: 400 body, 600 labels, 700 titles,
+  # 800 landing H1 only. Keep in step with the @font-face rules there.
+  fonts:
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/google_fonts/PlusJakartaSans-Regular.ttf
+          weight: 400
+        - asset: assets/google_fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/google_fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/google_fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
 
 flutter_launcher_icons:
   android: true

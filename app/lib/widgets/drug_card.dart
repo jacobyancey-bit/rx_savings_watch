@@ -4,6 +4,7 @@ import '../models/medication_reminder.dart';
 import '../models/refill_info.dart';
 import 'signal_badges.dart';
 import 'savings_badge.dart';
+import '../theme/type_scale.dart';
 
 class DrugCard extends StatelessWidget {
   final Drug drug;
@@ -69,7 +70,7 @@ class DrugCard extends StatelessWidget {
             onTap: onTap,
             borderRadius: BorderRadius.circular(16),
             child: Padding(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -85,14 +86,15 @@ class DrugCard extends StatelessWidget {
                             drug.displayName,
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
-                              fontSize: 18,
+                              fontSize: TypeScale.lg,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 4),
+                          // onSurfaceVariant: 6.1:1 on white, 7.6:1 on the dark card (grey.shade600 was 3.9:1 in dark).
                           Text(
                             drug.subtitle,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: Colors.grey.shade600,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -103,13 +105,13 @@ class DrugCard extends StatelessWidget {
                   ],
                 ),
 
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
 
                 // Shortage banner if active
                 if (drug.hasActiveShortage) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    margin: const EdgeInsets.only(bottom: 10),
+                    margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
                       color: Colors.orange.shade50,
                       borderRadius: BorderRadius.circular(8),
@@ -123,7 +125,7 @@ class DrugCard extends StatelessWidget {
                           child: Text(
                             'FDA Supply Shortage Active',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: TypeScale.xs,
                               fontWeight: FontWeight.w600,
                               color: Colors.orange.shade900,
                             ),
@@ -145,14 +147,14 @@ class DrugCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: TypeScale.sm,
                       fontWeight: FontWeight.bold,
                       color: theme.brightness == Brightness.dark
                           ? Colors.teal.shade200
                           : Colors.teal.shade800,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -170,21 +172,22 @@ class DrugCard extends StatelessWidget {
                         child: Text(
                           drug.substitutionPlainGuidance,
                           style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                            fontSize: TypeScale.sm,
+                            fontWeight: FontWeight.w400,
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 16),
                 ],
 
                 // Daily Medication Reminder, Taken Today, & Refill Tracker strip
                 if (onReminderTap != null || onRefillTap != null) ...[
                   _buildActionStrip(context, theme),
-                  const SizedBox(height: 10),
+                  // 8px, plus the 48px delete button's own padding, reads as ~16px.
+                  const SizedBox(height: 8),
                 ],
 
                 // Signal badges row
@@ -214,144 +217,103 @@ class DrugCard extends StatelessWidget {
     );
   }
 
+  /// One chip geometry for the whole strip: 12x8 padding, 16px icon, 6px gap, 12px semibold.
+  static Widget _chip({
+    required VoidCallback? onTap,
+    required IconData icon,
+    required String label,
+    required Color fg,
+    required Color bg,
+    required Color border,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: fg),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: TypeScale.xs,
+                  height: TypeScale.headingHeight,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildActionStrip(BuildContext context, ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
     final r = reminder;
     final rf = refill;
     final chips = <Widget>[];
 
+    // "Not set up yet" chips (Set Reminder, Track Refill) share one neutral style.
+    final setupFg = theme.colorScheme.primary;
+    final setupBg = isDark
+        ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
+        : Colors.grey.shade100;
+    final setupBorder = isDark ? Colors.grey.shade700 : Colors.grey.shade300;
+
     // 1. Reminder / Taken Today chips
     if (onReminderTap != null) {
       if (r == null) {
-        chips.add(
-          InkWell(
-            onTap: onReminderTap,
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
-                    : Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isDark ? Colors.grey.shade700 : Colors.grey.shade300,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.notifications_none_rounded,
-                    size: 16,
-                    color: isDark ? Colors.teal.shade200 : Colors.teal.shade700,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Set Reminder',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.teal.shade200 : Colors.teal.shade800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
+        chips.add(_chip(
+          onTap: onReminderTap,
+          icon: Icons.notifications_none_rounded,
+          label: 'Set Reminder',
+          fg: setupFg,
+          bg: setupBg,
+          border: setupBorder,
+        ));
       } else {
         final taken = r.isTakenToday();
-        final activeColor = r.enabled
-            ? (isDark ? Colors.teal.shade200 : Colors.teal.shade800)
-            : Colors.grey.shade600;
-
-        chips.add(
-          InkWell(
-            onTap: onReminderTap,
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: r.enabled
-                    ? (isDark ? Colors.teal.withValues(alpha: 0.18) : Colors.teal.shade50)
-                    : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: r.enabled
-                      ? (isDark ? Colors.teal.shade400 : Colors.teal.shade300)
-                      : Colors.grey.shade400,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    r.enabled
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_off_outlined,
-                    size: 15,
-                    color: activeColor,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    r.enabled ? r.scheduleSummary : 'Paused • ${r.scheduleSummary}',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: activeColor,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
+        chips.add(_chip(
+          onTap: onReminderTap,
+          icon: r.enabled
+              ? Icons.notifications_active_outlined
+              : Icons.notifications_off_outlined,
+          label: r.enabled ? r.scheduleSummary : 'Paused • ${r.scheduleSummary}',
+          fg: r.enabled
+              ? (isDark ? Colors.teal.shade200 : Colors.teal.shade800)
+              : Colors.grey.shade600,
+          bg: r.enabled
+              ? (isDark ? Colors.teal.withValues(alpha: 0.18) : Colors.teal.shade50)
+              : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
+          border: r.enabled
+              ? (isDark ? Colors.teal.shade400 : Colors.teal.shade300)
+              : Colors.grey.shade400,
+        ));
 
         if (onToggleTaken != null) {
-          chips.add(
-            InkWell(
-              onTap: onToggleTaken,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: taken
-                      ? (isDark ? Colors.green.withValues(alpha: 0.22) : Colors.green.shade50)
-                      : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: taken
-                        ? Colors.green.shade400
-                        : Colors.grey.shade400,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      taken ? Icons.check_circle : Icons.radio_button_unchecked,
-                      size: 15,
-                      color: taken
-                          ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
-                          : Colors.grey.shade600,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      taken ? 'Taken Today' : 'Mark Taken',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: taken
-                            ? (isDark ? Colors.green.shade200 : Colors.green.shade800)
-                            : theme.colorScheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
+          chips.add(_chip(
+            onTap: onToggleTaken,
+            icon: taken ? Icons.check_circle : Icons.radio_button_unchecked,
+            label: taken ? 'Taken Today' : 'Mark Taken',
+            fg: taken
+                ? (isDark ? Colors.green.shade200 : Colors.green.shade800)
+                : theme.colorScheme.onSurface,
+            bg: taken
+                ? (isDark ? Colors.green.withValues(alpha: 0.22) : Colors.green.shade50)
+                : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
+            border: taken ? Colors.green.shade400 : Colors.grey.shade400,
+          ));
         }
       }
     }
@@ -359,43 +321,14 @@ class DrugCard extends StatelessWidget {
     // 2. Refill tracker chips
     if (onRefillTap != null) {
       if (rf == null) {
-        chips.add(
-          InkWell(
-            onTap: onRefillTap,
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
-                    : Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isDark ? Colors.grey.shade700 : Colors.grey.shade300,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.event_repeat_rounded,
-                    size: 15,
-                    color: isDark ? Colors.indigo.shade200 : Colors.indigo.shade700,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Track Refill',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.indigo.shade200 : Colors.indigo.shade800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
+        chips.add(_chip(
+          onTap: onRefillTap,
+          icon: Icons.event_repeat_rounded,
+          label: 'Track Refill',
+          fg: setupFg,
+          bg: setupBg,
+          border: setupBorder,
+        ));
       } else {
         final urgency = rf.urgency();
         Color bg;
@@ -424,72 +357,24 @@ class DrugCard extends StatelessWidget {
         }
 
         final renewalTag = rf.needsDoctorRenewal ? ' • 0 left' : '';
-        chips.add(
-          InkWell(
-            onTap: onRefillTap,
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: border),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 15, color: fg),
-                  const SizedBox(width: 5),
-                  Text(
-                    '${rf.statusLabel()} (${rf.nextRefillFormatted})$renewalTag',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: fg,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
+        chips.add(_chip(
+          onTap: onRefillTap,
+          icon: icon,
+          label: '${rf.statusLabel()} (${rf.nextRefillFormatted})$renewalTag',
+          fg: fg,
+          bg: bg,
+          border: border,
+        ));
 
         if (rf.isDueOrOverdue() && onMarkRefilled != null) {
-          chips.add(
-            InkWell(
-              onTap: onMarkRefilled,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.teal.withValues(alpha: 0.24) : Colors.teal.shade50,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: isDark ? Colors.teal.shade400 : Colors.teal.shade400,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.refresh_rounded,
-                      size: 15,
-                      color: isDark ? Colors.teal.shade200 : Colors.teal.shade800,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'Mark Refilled',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.teal.shade200 : Colors.teal.shade900,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
+          chips.add(_chip(
+            onTap: onMarkRefilled,
+            icon: Icons.refresh_rounded,
+            label: 'Mark Refilled',
+            fg: isDark ? Colors.teal.shade200 : Colors.teal.shade900,
+            bg: isDark ? Colors.teal.withValues(alpha: 0.24) : Colors.teal.shade50,
+            border: Colors.teal.shade400,
+          ));
         }
       }
     }

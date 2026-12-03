@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/medication_reminder.dart';
 import '../models/otc_supplement.dart';
+import '../theme/type_scale.dart';
 
 class SupplementCard extends StatelessWidget {
   final OtcSupplement supplement;
@@ -59,14 +60,14 @@ class SupplementCard extends StatelessWidget {
                         supplement.name,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
-                          fontSize: 15.5,
+                          fontSize: TypeScale.md,
                         ),
                       ),
                       if (supplement.subtitle.isNotEmpty)
                         Text(
                           supplement.subtitle,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: TypeScale.xs,
                             color: Colors.grey.shade600,
                           ),
                         ),
@@ -122,7 +123,7 @@ class SupplementCard extends StatelessWidget {
                               ? 'Set Reminder'
                               : (r.enabled ? r.scheduleSummary : 'Paused • ${r.scheduleSummary}'),
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: TypeScale.xs,
                             fontWeight: FontWeight.w600,
                             color: r == null || r.enabled
                                 ? (isDark ? Colors.teal.shade200 : Colors.teal.shade800)
@@ -162,7 +163,7 @@ class SupplementCard extends StatelessWidget {
                           Text(
                             taken ? 'Taken Today' : 'Mark Taken',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: TypeScale.xs,
                               fontWeight: FontWeight.w600,
                               color: taken
                                   ? (isDark ? Colors.green.shade200 : Colors.green.shade800)

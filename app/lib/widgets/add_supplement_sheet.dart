@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/otc_supplement.dart';
 import '../providers/cabinet_provider.dart';
+import '../theme/type_scale.dart';
 
 class AddSupplementSheet extends StatefulWidget {
   final String? initialName;
@@ -133,7 +134,7 @@ class _AddSupplementSheetState extends State<AddSupplementSheet> {
                     child: Text(
                       'Stored strictly on this device and kept separate from FDA prescriptions. Supports reminders & Taken Today.',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: TypeScale.xs,
                         color: isDark ? Colors.teal.shade100 : Colors.teal.shade900,
                       ),
                     ),

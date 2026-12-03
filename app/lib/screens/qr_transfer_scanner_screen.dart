@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../services/cabinet_transfer_service.dart';
+import '../theme/type_scale.dart';
 
 /// Full-screen in-app QR scanner for importing a medication cabinet from another device.
 /// Privacy guarantee: Decodes QR codes 100% locally on-device; never saves images or
@@ -61,7 +62,7 @@ class _QrTransferScannerScreenState extends State<QrTransferScannerScreen> {
                   child: Text(
                     'Could not open camera (${error.errorCode.name}). Please check camera permission or paste the transfer link instead.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                    style: const TextStyle(color: Colors.white, fontSize: TypeScale.md),
                   ),
                 ),
               );
@@ -85,7 +86,7 @@ class _QrTransferScannerScreenState extends State<QrTransferScannerScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 15,
+                        fontSize: TypeScale.md,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

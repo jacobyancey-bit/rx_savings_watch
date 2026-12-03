@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/drug.dart';
 import '../services/web_push_service.dart';
+import '../theme/type_scale.dart';
 
 class DoctorHandoutSheet extends StatelessWidget {
   final Drug drug;
@@ -181,7 +182,7 @@ class DoctorHandoutSheet extends StatelessWidget {
                       Text(
                         'Clinical Substitution Note',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: TypeScale.xs,
                           fontWeight: FontWeight.bold,
                           color: isDark ? Colors.teal.shade200 : Colors.teal.shade800,
                           letterSpacing: 0.5,
@@ -254,7 +255,7 @@ class DoctorHandoutSheet extends StatelessWidget {
                           _ratingTitle,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 13.5,
+                            fontSize: TypeScale.sm,
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
@@ -262,7 +263,7 @@ class DoctorHandoutSheet extends StatelessWidget {
                         Text(
                           drug.substitutionPlainGuidance,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: TypeScale.xs,
                             color: theme.colorScheme.onSurface,
                             height: 1.35,
                           ),
@@ -357,7 +358,7 @@ class DoctorHandoutSheet extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.check),
-                label: const Text('Done', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                label: const Text('Done', style: TextStyle(fontSize: TypeScale.md, fontWeight: FontWeight.bold)),
               ),
             ),
           ],
@@ -375,14 +376,14 @@ class DoctorHandoutSheet extends StatelessWidget {
           width: 135,
           child: Text(
             label,
-            style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+            style: TextStyle(fontSize: TypeScale.sm, color: theme.colorScheme.onSurfaceVariant),
           ),
         ),
         Expanded(
           child: Text(
             value,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: TypeScale.sm,
               fontWeight: FontWeight.bold,
               color: theme.colorScheme.onSurface,
             ),

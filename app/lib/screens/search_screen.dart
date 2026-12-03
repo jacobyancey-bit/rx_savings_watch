@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../widgets/add_supplement_sheet.dart';
 import '../widgets/refill_setup_sheet.dart';
 import 'drug_detail_screen.dart';
+import '../theme/type_scale.dart';
 
 class SearchScreen extends StatefulWidget {
   final bool embedded;
@@ -307,7 +308,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: Text(
                       _liveSearchNote!,
                       // Theme primary keeps contrast in dark mode too (teal.shade800 did not).
-                      style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.primary),
+                      style: TextStyle(fontSize: TypeScale.sm, color: Theme.of(context).colorScheme.primary),
                     ),
                   ),
                 ],
@@ -441,15 +442,15 @@ class _SearchScreenState extends State<SearchScreen> {
           },
           title: Text(
             drug.displayName,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: TypeScale.lg),
           ),
           subtitle: Text(
             '${drug.subtitle}  •  Tap to view details',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13.5),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: TypeScale.sm),
           ),
           trailing: watched
               ? Chip(
-                  label: const Text('In cabinet', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  label: const Text('In cabinet', style: TextStyle(fontSize: TypeScale.xs, fontWeight: FontWeight.bold)),
                   backgroundColor: Colors.teal.shade50,
                   side: BorderSide(color: Colors.teal.shade300),
                 )

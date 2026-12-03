@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/type_scale.dart';
 
 class SignalBadges extends StatelessWidget {
   final bool hasApprovedGeneric;
@@ -15,77 +16,35 @@ class SignalBadges extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (compact) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      // Light theme: pale pill with dark text. Dark theme: a tint of the same hue with light
+      // text, so the pill sits in the dark UI instead of glowing on it.
       if (hasApprovedGeneric && commercialGenericAvailable) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.green.shade50,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.green.shade700, width: 1.2),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.verified, size: 16, color: Colors.green.shade800),
-              const SizedBox(width: 6),
-              Text(
-                'Generic Available Now',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.green.shade900,
-                ),
-              ),
-            ],
-          ),
+        return _pill(
+          icon: Icons.verified,
+          label: 'Generic Available Now',
+          fg: isDark ? Colors.green.shade300 : Colors.green.shade900,
+          iconColor: isDark ? Colors.green.shade300 : Colors.green.shade800,
+          bg: isDark ? Colors.green.withValues(alpha: 0.16) : Colors.green.shade50,
+          border: isDark ? Colors.green.shade400.withValues(alpha: 0.5) : Colors.green.shade700,
         );
       } else if (hasApprovedGeneric) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.amber.shade50,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.amber.shade700, width: 1.2),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.pending_actions, size: 16, color: Colors.amber.shade900),
-              const SizedBox(width: 6),
-              Text(
-                'FDA Approved — Coming Soon',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.amber.shade900,
-                ),
-              ),
-            ],
-          ),
+        return _pill(
+          icon: Icons.pending_actions,
+          label: 'FDA Approved — Coming Soon',
+          fg: isDark ? Colors.amber.shade300 : Colors.amber.shade900,
+          iconColor: isDark ? Colors.amber.shade300 : Colors.amber.shade900,
+          bg: isDark ? Colors.amber.withValues(alpha: 0.16) : Colors.amber.shade50,
+          border: isDark ? Colors.amber.shade400.withValues(alpha: 0.5) : Colors.amber.shade700,
         );
       } else {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade100,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.shade500, width: 1),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.lock_clock, size: 16, color: Colors.grey.shade700),
-              const SizedBox(width: 6),
-              Text(
-                'Brand Name Only',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade800,
-                ),
-              ),
-            ],
-          ),
+        return _pill(
+          icon: Icons.lock_clock,
+          label: 'Brand Name Only',
+          fg: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
+          iconColor: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+          bg: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.grey.shade100,
+          border: isDark ? Colors.grey.shade600 : Colors.grey.shade500,
         );
       }
     }
@@ -115,6 +74,42 @@ class SignalBadges extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+
+  static Widget _pill({
+    required IconData icon,
+    required String label,
+    required Color fg,
+    required Color iconColor,
+    required Color bg,
+    required Color border,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: iconColor),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: TypeScale.xs,
+                height: TypeScale.headingHeight,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -154,7 +149,7 @@ class SignalBadges extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: TypeScale.xs,
                   fontWeight: isVerified ? FontWeight.bold : FontWeight.normal,
                   color: theme.colorScheme.onSurface,
                 ),

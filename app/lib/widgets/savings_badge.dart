@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/pricing_info.dart';
+import '../theme/type_scale.dart';
 
 class SavingsBadge extends StatelessWidget {
   final PricingInfo? pricing;
@@ -40,7 +41,7 @@ class SavingsBadge extends StatelessWidget {
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
-              fontSize: 12,
+              fontSize: TypeScale.xs,
               letterSpacing: 0.3,
             ),
           ),

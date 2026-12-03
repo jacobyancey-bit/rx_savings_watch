@@ -211,6 +211,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onSelectionChanged: (selection) {
               cabinet.setTextScale(selection.first);
             },
+            // The filled segment already marks the choice. Without the checkmark and with 8px
+            // side padding, "Standard" fits a phone-width third even at Extra Large text,
+            // instead of breaking mid-word ("Standa / rd").
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
           ),
 
           const SizedBox(height: 24),

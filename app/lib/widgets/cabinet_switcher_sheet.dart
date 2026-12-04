@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/link.dart';
+import '../config/partner_links.dart';
 import '../models/patient_cabinet.dart';
 import '../providers/cabinet_provider.dart';
 import '../services/subscription_service.dart';
@@ -57,6 +59,34 @@ class CabinetSwitcherSheet extends StatelessWidget {
     }
   }
 
+  Future<void> _showMobilePlusDialog(BuildContext context) {
+    final playStoreUri = Uri.parse(PartnerLinks.playStoreUrl);
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Caregiver Plus'),
+        content: const Text(
+          'Managing multiple family cabinets is part of Caregiver Plus, available in the Android app.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          Link(
+            uri: playStoreUri,
+            target: LinkTarget.blank,
+            builder: (context, followLink) => FilledButton.icon(
+              onPressed: followLink,
+              icon: const Icon(Icons.shop_outlined),
+              label: const Text('Get on Google Play'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleAddPressed(BuildContext context) async {
     final provider = context.read<CabinetProvider>();
     final sub = context.read<SubscriptionService?>();
@@ -69,14 +99,8 @@ class CabinetSwitcherSheet extends StatelessWidget {
 
     if (isPlus) return;
 
-    if (sub == null) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Caregiver Plus is required to add additional cabinets.'),
-          ),
-        );
-      }
+    if (sub == null || !sub.isSupported) {
+      await _showMobilePlusDialog(context);
       return;
     }
 

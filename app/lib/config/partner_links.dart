@@ -12,7 +12,8 @@ class PartnerLinks {
   // Optional non-nagging tip jar URL (e.g., Stripe Payment Link, Ko-fi, or Buy Me a Coffee)
   static const String tipJarUrl = 'https://buymeacoffee.com/danglingdicestudios';
 
-  // Official legal & studio contact URLs
+  // Official legal, store & studio contact URLs
+  static const String playStoreUrl = 'https://play.google.com/store/apps/details?id=com.danglingdicestudios.rx';
   static const String studioWebsiteUrl = 'https://dangling-dice-studios.com/';
   static const String supportDiscordUrl = 'https://discord.gg/uFYMQahNZz';
   static const String supportEmail = 'support@danglingdicestudios.com';

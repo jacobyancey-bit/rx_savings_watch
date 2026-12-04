@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:rx_savings_watch/config/partner_links.dart';
 import 'package:rx_savings_watch/models/drug.dart';
 import 'package:rx_savings_watch/models/patient_cabinet.dart';
 import 'package:rx_savings_watch/providers/cabinet_provider.dart';
@@ -9,6 +10,7 @@ import 'package:rx_savings_watch/services/notification_service.dart';
 import 'package:rx_savings_watch/services/storage_service.dart';
 import 'package:rx_savings_watch/services/subscription_service.dart';
 import 'package:rx_savings_watch/widgets/cabinet_switcher_sheet.dart';
+import 'package:url_launcher/link.dart';
 
 class _FakeStorage extends StorageService {
   List<PatientCabinet> cabinets;
@@ -91,16 +93,18 @@ class _FakeNotifs extends NotificationService {
 
 class _FakeSubscriptionService extends SubscriptionService {
   bool _plus;
+  final bool supported;
   final bool purchaseSucceeds;
   int presentPaywallCalls = 0;
 
   _FakeSubscriptionService({
     bool initialPlus = false,
+    this.supported = true,
     this.purchaseSucceeds = false,
   }) : _plus = initialPlus;
 
   @override
-  bool get isSupported => true;
+  bool get isSupported => supported;
 
   @override
   bool get isCaregiverPlus => _plus;
@@ -317,6 +321,48 @@ void main() {
         await tester.tap(find.text('Open Switcher'));
         await tester.pumpAndSettle();
         expect(find.text('Maximum 25 cabinets reached'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Unsupported platform (Web) shows Android Caregiver Plus dialog with Play Store link instead of paywall or unlock',
+      (tester) async {
+        final cabinet = CabinetProvider(
+          storageService: _FakeStorage(),
+          apiService: _FakeApi(),
+          notificationService: _FakeNotifs(),
+        );
+        final sub = _FakeSubscriptionService(
+          initialPlus: false,
+          supported: false,
+        );
+
+        await tester.pumpWidget(_buildHost(cabinet: cabinet, sub: sub));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open Switcher'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.text('Add Patient / Family Cabinet (Caregiver Plus)'),
+        );
+        await tester.pumpAndSettle();
+
+        expect(sub.presentPaywallCalls, 0);
+        expect(find.text('Add Patient Cabinet'), findsNothing);
+        expect(cabinet.cabinets.length, 1);
+
+        expect(
+          find.text(
+            'Managing multiple family cabinets is part of Caregiver Plus, available in the Android app.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Get on Google Play'), findsOneWidget);
+        expect(find.textContaining('App Store'), findsNothing);
+
+        final playLink = tester.widget<Link>(find.byType(Link));
+        expect(playLink.uri.toString(), PartnerLinks.playStoreUrl);
       },
     );
   });

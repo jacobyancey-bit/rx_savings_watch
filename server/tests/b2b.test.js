@@ -424,6 +424,99 @@ describe('B2B Pharmacy & Clinic Partner Program', () => {
     }
   });
 
+  it('rotates b2b_dedupe_salt every 24h and deletes old dedupe rows hashed with the previous salt', async () => {
+    const saltDb = getDb(':memory:');
+    initSchema(saltDb);
+    const info = saltDb.prepare(`
+      INSERT INTO b2b_partners (business_name, business_type, contact_name, contact_email, zip_codes, plan_tier, status)
+      VALUES ('Salt Rotate Rx', 'pharmacy', 'Sora', 'sora@saltrx.com', '75025', 'local_149', 'active')
+    `).run();
+    const partnerId = Number(info.lastInsertRowid);
+
+    let fakeNow = Date.UTC(2026, 11, 3, 0, 0, 0);
+    const app = createApp(saltDb, {
+      enableRateLimiter: false,
+      b2bOptions: { now: () => fakeNow },
+    });
+    const srv = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const url = `http://127.0.0.1:${srv.address().port}`;
+    try {
+      const initialSalt = saltDb.prepare("SELECT value FROM app_metadata WHERE key = 'b2b_dedupe_salt'").get()?.value;
+      const initialCreated = saltDb
+        .prepare("SELECT value FROM app_metadata WHERE key = 'b2b_dedupe_salt_created_at'")
+        .get()?.value;
+      assert.match(initialSalt, /^[0-9a-f]{64}$/);
+      assert.equal(initialCreated, String(fakeNow));
+
+      // Record impression + call + transfer clicks under initial salt
+      await fetch(`${url}/api/b2b/local`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zip: '75025' }),
+      });
+      await fetch(`${url}/api/b2b/event`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ partner_id: partnerId, event_type: 'call' }),
+      });
+      await fetch(`${url}/api/b2b/event`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ partner_id: partnerId, event_type: 'transfer' }),
+      });
+
+      const oldKeys = saltDb
+        .prepare('SELECT dedupe_key FROM b2b_counter_dedupe')
+        .all()
+        .map((r) => r.dedupe_key);
+      assert.equal(oldKeys.length, 3);
+
+      // At +23h: salt must NOT rotate yet and dedupe still blocks duplicates
+      fakeNow += 23 * 60 * 60 * 1000;
+      const dupRes = await fetch(`${url}/api/b2b/event`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ partner_id: partnerId, event_type: 'call' }),
+      }).then((r) => r.json());
+      assert.equal(dupRes.deduplicated, true);
+      assert.equal(
+        saltDb.prepare("SELECT value FROM app_metadata WHERE key = 'b2b_dedupe_salt'").get()?.value,
+        initialSalt,
+      );
+
+      // Cross 24h boundary: salt rotates and ALL old dedupe rows hashed with initialSalt are deleted
+      fakeNow += 60 * 60 * 1000 + 1;
+      const postRotateRes = await fetch(`${url}/api/b2b/event`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ partner_id: partnerId, event_type: 'website' }),
+      }).then((r) => r.json());
+      assert.equal(postRotateRes.recorded, true);
+
+      const rotatedSalt = saltDb.prepare("SELECT value FROM app_metadata WHERE key = 'b2b_dedupe_salt'").get()?.value;
+      const rotatedCreated = saltDb
+        .prepare("SELECT value FROM app_metadata WHERE key = 'b2b_dedupe_salt_created_at'")
+        .get()?.value;
+      assert.match(rotatedSalt, /^[0-9a-f]{64}$/);
+      assert.notEqual(rotatedSalt, initialSalt, 'b2b_dedupe_salt must rotate after 24h');
+      assert.equal(rotatedCreated, String(fakeNow));
+
+      const remainingKeys = saltDb
+        .prepare('SELECT dedupe_key FROM b2b_counter_dedupe')
+        .all()
+        .map((r) => r.dedupe_key);
+      assert.equal(remainingKeys.length, 1, 'all dedupe rows from the previous salt must be deleted on rotation');
+      for (const oldKey of oldKeys) {
+        assert.ok(!remainingKeys.includes(oldKey), 'old hash must no longer exist after salt rotation');
+      }
+    } finally {
+      await new Promise((resolve) => srv.close(resolve));
+      saltDb.close();
+    }
+  });
+
   it('tracks monthly aggregate metrics including flyer QR scans (?src=flyer&pid=<id>) and migrates legacy DBs', async () => {
     // 1. Backwards-compatible migration from a pre-Task-7 DB containing only the old b2b_partners table
     const legacyDb = getDb(':memory:');

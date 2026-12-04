@@ -675,14 +675,49 @@ function createB2bRouter(db, options = {}) {
   // ROI counter integrity: each visitor can add at most ONE impression, ONE click of each type,
   // and ONE flyer scan per partner per 24h. Persisted in SQLite using a one-way salted HMAC-SHA256
   // digest so dedupe survives restarts while raw IP addresses are NEVER written to disk.
+  // The salt is rotated every 24h (deleting the old salt and all dedupe rows hashed with it) so
+  // older hashes cannot be brute-forced back to IPv4 addresses even with a copy of the database.
   const COUNTER_DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
-  db.prepare(
-    "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('b2b_dedupe_salt', ?)",
-  ).run(crypto.randomBytes(32).toString("hex"));
-  const dedupeSalt =
-    db
-      .prepare("SELECT value FROM app_metadata WHERE key = 'b2b_dedupe_salt'")
-      .get()?.value || crypto.randomBytes(32).toString("hex");
+  const getMetaStmt = db.prepare("SELECT value FROM app_metadata WHERE key = ?");
+  const upsertMetaStmt = db.prepare(`
+    INSERT INTO app_metadata (key, value, updated_at)
+    VALUES (?, ?, datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+  `);
+  const deleteMetaStmt = db.prepare("DELETE FROM app_metadata WHERE key = ?");
+  const clearAllDedupeStmt = db.prepare("DELETE FROM b2b_counter_dedupe");
+
+  function getOrRotateDedupeSalt(now) {
+    const saltRow = getMetaStmt.get("b2b_dedupe_salt");
+    const createdRow = getMetaStmt.get("b2b_dedupe_salt_created_at");
+    const createdAt = createdRow ? Number(createdRow.value) : NaN;
+    const isFresh =
+      Boolean(saltRow?.value) &&
+      Number.isFinite(createdAt) &&
+      now - createdAt < COUNTER_DEDUPE_WINDOW_MS;
+
+    if (isFresh) {
+      return saltRow.value;
+    }
+
+    const newSalt = crypto.randomBytes(32).toString("hex");
+    db.exec("BEGIN");
+    try {
+      deleteMetaStmt.run("b2b_dedupe_salt");
+      deleteMetaStmt.run("b2b_dedupe_salt_created_at");
+      upsertMetaStmt.run("b2b_dedupe_salt", newSalt);
+      upsertMetaStmt.run("b2b_dedupe_salt_created_at", String(now));
+      clearAllDedupeStmt.run();
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
+    return newSalt;
+  }
+
+  // Initialize or rotate stale salt at router startup.
+  getOrRotateDedupeSalt(nowFn());
 
   const getDedupeStmt = db.prepare(
     "SELECT expires_at FROM b2b_counter_dedupe WHERE dedupe_key = ? AND expires_at > ?",
@@ -698,6 +733,7 @@ function createB2bRouter(db, options = {}) {
 
   function shouldCountOnce(ip, partnerId, kind) {
     const now = nowFn();
+    const dedupeSalt = getOrRotateDedupeSalt(now);
     const key = crypto
       .createHmac("sha256", dedupeSalt)
       .update(`${ip}|${partnerId}|${kind}`)

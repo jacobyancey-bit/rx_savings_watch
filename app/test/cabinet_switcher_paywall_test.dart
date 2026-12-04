@@ -115,7 +115,7 @@ class _FakeSubscriptionService extends SubscriptionService {
     if (purchaseSucceeds) {
       _plus = true;
       notifyListeners();
-      return (active: true, message: 'Welcome to Rx Savings Watch Plus!');
+      return (active: true, message: 'Welcome to Caregiver Plus!');
     }
     return (active: false, message: null);
   }

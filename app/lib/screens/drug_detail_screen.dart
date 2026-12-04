@@ -1575,6 +1575,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   label: label,
                   icon: icon,
                   uri: _buildClientPartnerUri(id, url, localZip),
+                  onBeforeFollow: () => _recordPartnerClick(context, id),
                 );
               }),
             ],
@@ -1685,6 +1686,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   label: _brandAssistance!['program_name']?.toString() ?? 'Manufacturer Savings Card',
                   icon: Icons.card_giftcard_outlined,
                   uri: Uri.parse(_brandAssistance!['url'].toString()),
+                  onBeforeFollow: () => _recordPartnerClick(context, 'manufacturer_savings'),
                 ),
               if (_brandAssistance!['pap_url'] != null)
                 _buildPartnerButton(
@@ -1692,6 +1694,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   label: 'Patient Assistance Program',
                   icon: Icons.volunteer_activism_outlined,
                   uri: Uri.parse(_brandAssistance!['pap_url'].toString()),
+                  onBeforeFollow: () => _recordPartnerClick(context, 'patient_assistance'),
                 ),
               if (_brandAssistance!['medicare_extra_help_url'] != null)
                 _buildPartnerButton(
@@ -1699,6 +1702,7 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
                   label: 'Medicare Extra Help (SSA.gov)',
                   icon: Icons.account_balance_outlined,
                   uri: Uri.parse(_brandAssistance!['medicare_extra_help_url'].toString()),
+                  onBeforeFollow: () => _recordPartnerClick(context, 'medicare_extra_help'),
                 ),
             ],
           ),
@@ -1841,6 +1845,12 @@ class _DrugDetailScreenState extends State<DrugDetailScreen> {
         ],
       ),
     );
+  }
+
+  /// Fire-and-forget aggregate click count (partner id only). Never delays opening the link.
+  void _recordPartnerClick(BuildContext context, String partnerId) {
+    final serverUrl = context.read<CabinetProvider>().serverUrl;
+    ApiService(baseUrl: serverUrl).recordPartnerClick(partnerId);
   }
 
   Widget _buildPartnerButton(

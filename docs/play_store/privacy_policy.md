@@ -29,7 +29,7 @@ You can erase all of it at any time in **Settings → Erase My Medication List**
 | **A drug code** | When you open savings options for a medication | To return pharmacy and savings links for that medication | No |
 | **Data-quality reports** (a drug code plus a fixed issue category, such as "price looks off") | Only if you choose to report a data problem | To find and fix catalog errors | Yes, without any information about who sent it |
 | **Your 5-digit ZIP code** (never your medication) | Only if you enter a ZIP to see local pharmacies | To list licensed pharmacies near you from the public CMS NPI Registry | No. Pharmacy results are cached by ZIP for up to 24 hours, not linked to you. |
-| **Sponsored pharmacy taps** (which sponsored pharmacy and whether you tapped Call, Transfer, or Website) | When you tap a button on a sponsored pharmacy listing | To give sponsoring pharmacies a total count of taps | Only as a running total per pharmacy. No record of individual taps is kept. |
+| **Sponsored pharmacy taps and counter-flyer QR scans** (which sponsored pharmacy and whether you tapped Call, Transfer, or Website, or opened a printed counter-flyer link `?src=flyer&pid=…`) | When you tap a button on a sponsored pharmacy listing or scan a partner counter flyer | To give sponsoring pharmacies aggregate counts of views, taps, and flyer scans | Only as monthly and running totals per pharmacy. No record of individual taps or scans is kept. |
 | **Reviews and feedback** (star rating, category, your message, and platform such as "android" or "web") | Only if you send a review in the app | To read and respond to feedback | Yes. Stored privately on our server and emailed to our support inbox. Reviews are never displayed publicly. |
 
 **Please do not include your name, contact details, or personal health details in a review message.** If you do, we will treat it as part of your review.
@@ -38,7 +38,7 @@ We also keep **daily aggregate counts** (for example, total searches per day). T
 
 ## 4. IP addresses and network information
 
-Like any internet service, our server and hosting provider receive your device's IP address when the app connects. We use IP addresses only temporarily, in memory, for rate limiting, abuse prevention, and preventing duplicate counts of sponsored-pharmacy taps (kept for up to 24 hours). We do not store IP addresses in our database or link them to drug codes, searches, ZIP codes, or reviews. Our hosting provider may keep standard network and request logs for a short period for security and reliability.
+Like any internet service, our server and hosting provider receive your device's IP address when the app connects. We use IP addresses temporarily in memory for rate limiting and abuse prevention. To avoid counting the same sponsored-pharmacy view, tap, or counter-flyer scan twice, we keep a salted hash of the IP address for up to 24 hours; the salt is replaced every 24 hours, so older hashes can't be matched back to an IP. We never store raw IP addresses or link them to drug codes, searches, ZIP codes, or reviews. Our hosting provider may keep standard network and request logs for a short period for security and reliability.
 
 ## 5. Camera and the QR transfer scanner (Android)
 
@@ -66,7 +66,6 @@ The app links to third-party pharmacy and savings sites (such as GoodRx, SingleC
 - **Resend**: delivers review messages to our support inbox
 - **Google ML Kit**: QR scanner on Android (see section 5)
 - **Stripe**: payment processing for business partners only
-- **QR Server (api.qrserver.com)**: generates the QR code image on printable partner counter flyers (business partners only)
 - **Google Play Billing**: processes Caregiver Plus payments in the app under Google's privacy policy. We never see your payment details.
 - **RevenueCat**: manages Caregiver Plus subscriptions in the app.
   - It receives:

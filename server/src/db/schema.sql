@@ -239,3 +239,42 @@ CREATE TABLE IF NOT EXISTS b2b_partners (
 );
 
 CREATE INDEX IF NOT EXISTS idx_b2b_partners_status ON b2b_partners(status);
+
+-- 8b. B2B Partner Monthly Aggregate Metrics (Zero PII: plain monthly integer totals per partner)
+CREATE TABLE IF NOT EXISTS b2b_monthly_metrics (
+    partner_id INTEGER NOT NULL REFERENCES b2b_partners(id) ON DELETE CASCADE,
+    year_month TEXT NOT NULL, -- Format: YYYY-MM (UTC)
+    impressions INTEGER NOT NULL DEFAULT 0,
+    call_clicks INTEGER NOT NULL DEFAULT 0,
+    transfer_clicks INTEGER NOT NULL DEFAULT 0,
+    website_clicks INTEGER NOT NULL DEFAULT 0,
+    flyer_scans INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (partner_id, year_month)
+);
+
+CREATE INDEX IF NOT EXISTS idx_b2b_monthly_metrics_month ON b2b_monthly_metrics(year_month);
+
+-- 8c. B2B ROI Counter Dedupe (24h TTL; keyed by salted SHA-256 HMAC — never stores raw IP addresses)
+CREATE TABLE IF NOT EXISTS b2b_counter_dedupe (
+    dedupe_key TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_b2b_counter_dedupe_expires ON b2b_counter_dedupe(expires_at);
+
+-- 8d. CMS NPI Registry Local Pharmacy ZIP Cache (24h TTL; public business directory data only, zero PII)
+CREATE TABLE IF NOT EXISTS npi_zip_cache (
+    zip TEXT PRIMARY KEY,
+    payload TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_npi_zip_cache_expires ON npi_zip_cache(expires_at);
+
+-- 8e. Stripe Webhook Event Idempotency Log (recorded only after handler succeeds)
+CREATE TABLE IF NOT EXISTS stripe_webhook_events (
+    event_id TEXT PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    received_at TEXT DEFAULT (datetime('now'))
+);

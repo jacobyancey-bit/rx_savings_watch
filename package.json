@@ -1,0 +1,12 @@
+{
+  "name": "rx_savings_watch-infra",
+  "private": true,
+  "description": "Repo-root tooling only: Railway IaC SDK for .railway/railway.ts. The server's package.json is in server/.",
+  "scripts": {
+    "railway:plan": "railway config plan",
+    "railway:apply": "railway config apply"
+  },
+  "devDependencies": {
+    "railway": "3.17.0"
+  }
+}

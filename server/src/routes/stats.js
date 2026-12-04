@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('node:crypto');
 const config = require('../config');
+const { getPartnerClickSummary } = require('../services/partnerResolver');
 
 const ALLOWED_METRICS = new Set(['web_visits', 'api_searches', 'cabinet_syncs']);
 
@@ -140,6 +141,11 @@ function createStatsRouter(db) {
       totalDrugs = Number(dCount?.total) || 0;
     } catch (_) {}
 
+    let partnerClicks = { by_month: [], all_time: {} };
+    try {
+      partnerClicks = getPartnerClickSummary(db);
+    } catch (_) {}
+
     return res.json({
       privacy_mode: 'zero_pii_aggregate_only',
       generated_at: new Date().toISOString(),
@@ -151,6 +157,7 @@ function createStatsRouter(db) {
         api_searches: Number(allTimeRow?.api_searches) || 0,
         cabinet_syncs: Number(allTimeRow?.cabinet_syncs) || 0
       },
+      partner_clicks: partnerClicks,
       reviews: reviewsSummary,
       catalog: { total_drugs: totalDrugs },
       daily: last30Rows

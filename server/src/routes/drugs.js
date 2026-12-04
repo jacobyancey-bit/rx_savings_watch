@@ -6,6 +6,7 @@ const {
   getVerifiedPartnersForDrug,
   getConfiguredDiscountCard,
   getBrandAssistanceForDrug,
+  recordPartnerClick,
 } = require('../services/partnerResolver');
 
 const RXCUI_PATTERN = /^\d{1,12}$/;
@@ -272,6 +273,16 @@ function createDrugsRouter(db) {
   router.post('/drugs/partners', async (req, res) => {
     const rxcui = String(req.body?.rxcui || '').trim();
     return handlePartnersLookup(req, res, rxcui);
+  });
+
+  // Zero-PII outbound partner click counter: accepts ONLY an allowlisted partner_id.
+  // Stores plain monthly totals (partner_id, year_month, count) with no drug, user, or IP data.
+  router.post('/partners/click', (req, res) => {
+    const result = recordPartnerClick(db, req.body?.partner_id);
+    if (!result.recorded) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Invalid partner_id.' });
+    }
+    return res.json(result);
   });
 
   // Unfiltered catalog listing only (limit/offset). Search terms are NEVER accepted in the URL:

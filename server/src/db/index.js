@@ -63,6 +63,17 @@ function initSchema(db) {
     db.exec('ALTER TABLE market_availability ADD COLUMN application_number TEXT;');
   }
 
+  // Backwards-compatible migration for zero-PII outbound partner click aggregates
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_clicks (
+      partner_id TEXT NOT NULL,
+      year_month TEXT NOT NULL,
+      count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (partner_id, year_month)
+    );
+    CREATE INDEX IF NOT EXISTS idx_partner_clicks_month ON partner_clicks(year_month);
+  `);
+
   // Backwards-compatible migrations for b2b_partners Stripe & NPI columns
   const b2bCols = db.prepare('PRAGMA table_info(b2b_partners)').all();
   if (b2bCols.length > 0) {

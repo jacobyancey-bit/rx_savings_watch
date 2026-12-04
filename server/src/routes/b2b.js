@@ -1,6 +1,8 @@
 const express = require("express");
 const crypto = require("node:crypto");
+const QRCode = require("qrcode");
 const config = require("../config");
+const { isLikelyBot } = require("./stats");
 
 const SITE_ORIGIN = "https://rx.dangling-dice-studios.com";
 const ALLOWED_TYPES = new Set(["pharmacy", "clinic", "senior_care"]);
@@ -199,15 +201,43 @@ function verifyStripeWebhookSignature(rawBody, signatureHeader, webhookSecret) {
   return false;
 }
 
-function renderFlyerHtml(partner, nonce = "") {
+function utcYearMonth(nowMs = Date.now()) {
+  return new Date(nowMs).toISOString().slice(0, 7);
+}
+
+function extractInvoiceSubscriptionId(obj) {
+  const direct =
+    typeof obj?.subscription === "string" ? obj.subscription.trim() : "";
+  if (direct) return direct;
+  const nested =
+    typeof obj?.parent?.subscription_details?.subscription === "string"
+      ? obj.parent.subscription_details.subscription.trim()
+      : "";
+  return nested || null;
+}
+
+function buildFlyerTargetUrl(partner) {
   const firstZip =
     String(partner.zip_codes || "")
       .split(",")
+      .map((z) => z.trim())
       .filter(Boolean)[0] || "";
-  const targetUrl = firstZip
-    ? `${SITE_ORIGIN}/?zip=${encodeURIComponent(firstZip)}`
-    : `${SITE_ORIGIN}/`;
-  const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(targetUrl)}`;
+  const params = new URLSearchParams();
+  params.set("src", "flyer");
+  params.set("pid", String(partner.id));
+  if (firstZip) params.set("zip", firstZip);
+  return `${SITE_ORIGIN}/?${params.toString()}`;
+}
+
+async function renderFlyerHtml(partner, nonce = "") {
+  const targetUrl = buildFlyerTargetUrl(partner);
+  const qrSvg = await QRCode.toString(targetUrl, {
+    type: "svg",
+    width: 210,
+    margin: 2,
+    errorCorrectionLevel: "M",
+    color: { dark: "#122120", light: "#ffffff" },
+  });
   const badges = normalizeServices(partner.services)
     .map((k) => `<span class="badge">${escapeHtml(SERVICE_LABELS[k])}</span>`)
     .join("");
@@ -227,6 +257,7 @@ function renderFlyerHtml(partner, nonce = "") {
     h1 { margin: 14px 0 8px; font-size: 28px; line-height: 1.2; }
     .sub { color: #4f6362; font-size: 15px; margin: 0 auto 22px; max-width: 480px; }
     .qr-box { display: inline-block; padding: 14px; border: 1px solid #d9e4e3; border-radius: 16px; background: #fff; margin-bottom: 18px; }
+    .qr-box svg { display: block; width: 210px; height: 210px; }
     .cash { background: #eef8f7; border: 1px solid #b5dcd9; color: #045955; border-radius: 12px; padding: 12px 16px; font-weight: 700; margin: 12px auto 16px; max-width: 460px; }
     .badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 18px; }
     .badge { background: #f1f5f9; border: 1px solid #cbd5e1; color: #1e293b; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
@@ -247,8 +278,8 @@ function renderFlyerHtml(partner, nonce = "") {
     <span class="eyebrow">Free Refill Reminders &amp; Generic Savings</span>
     <h1>Recommended by ${escapeHtml(partner.business_name)}</h1>
     <p class="sub">Scan the QR code to get free prescription refill countdowns, daily dose reminders, and FDA generic availability alerts—100% private with zero login.</p>
-    <div class="qr-box">
-      <img src="${qrImgUrl}" width="210" height="210" alt="Scan to open Rx Savings Watch">
+    <div class="qr-box" role="img" aria-label="QR code to open Rx Savings Watch" data-qr-url="${escapeHtml(targetUrl)}">
+      ${qrSvg}
     </div>
     ${partner.cash_price_note ? `<div class="cash">${escapeHtml(partner.cash_price_note)}</div>` : ""}
     ${badges ? `<div class="badges">${badges}</div>` : ""}
@@ -575,15 +606,14 @@ function renderPartnersPageHtml(nonce = "") {
  * Strict Content-Security-Policy for server-rendered B2B pages. Inline scripts must carry the
  * per-response nonce; inline styles are allowed (static, no user-controlled CSS).
  */
-function setStrictPageCsp(res, nonce, { allowQrImages = false } = {}) {
-  const imgSrc = allowQrImages ? "img-src 'self' data: https://api.qrserver.com" : "img-src 'self' data:";
+function setStrictPageCsp(res, nonce) {
   res.setHeader(
     "Content-Security-Policy",
     [
       "default-src 'none'",
       `script-src 'nonce-${nonce}'`,
       "style-src 'unsafe-inline'",
-      imgSrc,
+      "img-src 'self' data:",
       "connect-src 'self'",
       "form-action 'self'",
       "base-uri 'none'",
@@ -592,39 +622,97 @@ function setStrictPageCsp(res, nonce, { allowQrImages = false } = {}) {
   );
 }
 
-function createB2bRouter(db) {
+function createB2bRouter(db, options = {}) {
   const router = express.Router();
   const ipBuckets = new Map();
+  const nowFn = typeof options.now === "function" ? options.now : () => Date.now();
+  const checkoutSessionCreator =
+    typeof options.createCheckoutSession === "function"
+      ? options.createCheckoutSession
+      : createStripeCheckoutSession;
+  const npiFetcher =
+    typeof options.fetchNpiByTaxonomy === "function"
+      ? options.fetchNpiByTaxonomy
+      : null;
 
-  // ROI counter integrity: each visitor (IP, held in memory only, never persisted) can add at most
-  // ONE impression and ONE click of each type per partner per 24h, so paying partners see
-  // de-duplicated numbers that cannot be trivially inflated by repeated requests.
-  const COUNTER_DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
-  const COUNTER_DEDUPE_MAX = 20000;
-  const counterSeen = new Map(); // key -> expiresAt
-  function shouldCountOnce(ip, partnerId, kind) {
-    const now = Date.now();
-    if (counterSeen.size >= COUNTER_DEDUPE_MAX) {
-      for (const [k, exp] of counterSeen) {
-        if (exp <= now) counterSeen.delete(k);
-      }
-      if (counterSeen.size >= COUNTER_DEDUPE_MAX) counterSeen.clear();
-    }
-    const key = `${ip}|${partnerId}|${kind}`;
-    const exp = counterSeen.get(key);
-    if (exp && exp > now) return false;
-    counterSeen.set(key, now + COUNTER_DEDUPE_WINDOW_MS);
-    return true;
-  }
-
-  // Stripe webhook idempotency: Stripe retries deliveries, so each event id is processed once.
+  // Ensure persistence tables exist even if a test creates only a subset of schema.sql
   db.exec(`
+    CREATE TABLE IF NOT EXISTS app_metadata (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS stripe_webhook_events (
       event_id TEXT PRIMARY KEY,
       event_type TEXT NOT NULL,
       received_at TEXT DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS b2b_counter_dedupe (
+      dedupe_key TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_b2b_counter_dedupe_expires ON b2b_counter_dedupe(expires_at);
+    CREATE TABLE IF NOT EXISTS npi_zip_cache (
+      zip TEXT PRIMARY KEY,
+      payload TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_npi_zip_cache_expires ON npi_zip_cache(expires_at);
+    CREATE TABLE IF NOT EXISTS b2b_monthly_metrics (
+      partner_id INTEGER NOT NULL REFERENCES b2b_partners(id) ON DELETE CASCADE,
+      year_month TEXT NOT NULL,
+      impressions INTEGER NOT NULL DEFAULT 0,
+      call_clicks INTEGER NOT NULL DEFAULT 0,
+      transfer_clicks INTEGER NOT NULL DEFAULT 0,
+      website_clicks INTEGER NOT NULL DEFAULT 0,
+      flyer_scans INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (partner_id, year_month)
+    );
+    CREATE INDEX IF NOT EXISTS idx_b2b_monthly_metrics_month ON b2b_monthly_metrics(year_month);
   `);
+
+  // ROI counter integrity: each visitor can add at most ONE impression, ONE click of each type,
+  // and ONE flyer scan per partner per 24h. Persisted in SQLite using a one-way salted HMAC-SHA256
+  // digest so dedupe survives restarts while raw IP addresses are NEVER written to disk.
+  const COUNTER_DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
+  db.prepare(
+    "INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('b2b_dedupe_salt', ?)",
+  ).run(crypto.randomBytes(32).toString("hex"));
+  const dedupeSalt =
+    db
+      .prepare("SELECT value FROM app_metadata WHERE key = 'b2b_dedupe_salt'")
+      .get()?.value || crypto.randomBytes(32).toString("hex");
+
+  const getDedupeStmt = db.prepare(
+    "SELECT expires_at FROM b2b_counter_dedupe WHERE dedupe_key = ? AND expires_at > ?",
+  );
+  const upsertDedupeStmt = db.prepare(`
+    INSERT INTO b2b_counter_dedupe (dedupe_key, expires_at)
+    VALUES (?, ?)
+    ON CONFLICT(dedupe_key) DO UPDATE SET expires_at = excluded.expires_at
+  `);
+  const pruneDedupeStmt = db.prepare(
+    "DELETE FROM b2b_counter_dedupe WHERE expires_at <= ?",
+  );
+
+  function shouldCountOnce(ip, partnerId, kind) {
+    const now = nowFn();
+    const key = crypto
+      .createHmac("sha256", dedupeSalt)
+      .update(`${ip}|${partnerId}|${kind}`)
+      .digest("hex");
+    if (getDedupeStmt.get(key, now)) return false;
+    pruneDedupeStmt.run(now);
+    upsertDedupeStmt.run(key, now + COUNTER_DEDUPE_WINDOW_MS);
+    return true;
+  }
+
+  // Stripe webhook idempotency (adapted from Dangling_Dice_Website checkoutController.js):
+  // check before running the handler, and record event_id ONLY AFTER the handler succeeds.
+  const hasStripeEventStmt = db.prepare(
+    "SELECT 1 FROM stripe_webhook_events WHERE event_id = ?",
+  );
   const insertStripeEventStmt = db.prepare(
     "INSERT OR IGNORE INTO stripe_webhook_events (event_id, event_type) VALUES (?, ?)",
   );
@@ -715,6 +803,86 @@ function createB2bRouter(db) {
   const incWebsiteStmt = db.prepare(
     "UPDATE b2b_partners SET website_clicks = website_clicks + 1 WHERE id = ? AND status = 'active'",
   );
+  const getActivePartnerIdStmt = db.prepare(
+    "SELECT id FROM b2b_partners WHERE id = ? AND status = 'active'",
+  );
+  const incMonthlyImpressionStmt = db.prepare(`
+    INSERT INTO b2b_monthly_metrics (partner_id, year_month, impressions)
+    VALUES (?, ?, 1)
+    ON CONFLICT(partner_id, year_month) DO UPDATE SET impressions = impressions + 1
+  `);
+  const incMonthlyCallStmt = db.prepare(`
+    INSERT INTO b2b_monthly_metrics (partner_id, year_month, call_clicks)
+    VALUES (?, ?, 1)
+    ON CONFLICT(partner_id, year_month) DO UPDATE SET call_clicks = call_clicks + 1
+  `);
+  const incMonthlyTransferStmt = db.prepare(`
+    INSERT INTO b2b_monthly_metrics (partner_id, year_month, transfer_clicks)
+    VALUES (?, ?, 1)
+    ON CONFLICT(partner_id, year_month) DO UPDATE SET transfer_clicks = transfer_clicks + 1
+  `);
+  const incMonthlyWebsiteStmt = db.prepare(`
+    INSERT INTO b2b_monthly_metrics (partner_id, year_month, website_clicks)
+    VALUES (?, ?, 1)
+    ON CONFLICT(partner_id, year_month) DO UPDATE SET website_clicks = website_clicks + 1
+  `);
+  const incMonthlyFlyerScanStmt = db.prepare(`
+    INSERT INTO b2b_monthly_metrics (partner_id, year_month, flyer_scans)
+    VALUES (?, ?, 1)
+    ON CONFLICT(partner_id, year_month) DO UPDATE SET flyer_scans = flyer_scans + 1
+  `);
+  const listMonthlyMetricsByPartnerStmt = db.prepare(`
+    SELECT year_month, impressions, call_clicks, transfer_clicks, website_clicks, flyer_scans
+    FROM b2b_monthly_metrics
+    WHERE partner_id = ?
+    ORDER BY year_month DESC
+  `);
+
+  function findFullZips(requestedZips) {
+    const counts = new Map();
+    for (const row of listActivePartnersStmt.all()) {
+      const partnerZips = new Set(
+        String(row.zip_codes || "")
+          .split(",")
+          .map((z) => z.trim())
+          .filter(Boolean),
+      );
+      for (const z of partnerZips) {
+        counts.set(z, (counts.get(z) || 0) + 1);
+      }
+    }
+    return requestedZips.filter(
+      (z) => (counts.get(z) || 0) >= MAX_ACTIVE_PARTNERS_PER_ZIP,
+    );
+  }
+
+  // Zero-PII aggregate counter for printed counter-flyer QR scans (?src=flyer&pid=<id>).
+  // Stores only monthly integer totals per partner; always passes through to the web app at '/'.
+  router.get("/", (req, res, next) => {
+    try {
+      const src =
+        typeof req.query.src === "string"
+          ? req.query.src.trim().toLowerCase()
+          : "";
+      const rawPid =
+        typeof req.query.pid === "string" ? req.query.pid.trim() : "";
+      if (
+        src === "flyer" &&
+        /^\d+$/.test(rawPid) &&
+        !isLikelyBot(req.get("user-agent"))
+      ) {
+        const partnerId = parseInt(rawPid, 10);
+        if (partnerId > 0 && getActivePartnerIdStmt.get(partnerId)) {
+          if (shouldCountOnce(req.ip || "unknown", partnerId, "flyer_scan")) {
+            incMonthlyFlyerScanStmt.run(partnerId, utcYearMonth(nowFn()));
+          }
+        }
+      }
+    } catch (err) {
+      console.warn(`[b2b] Failed to record flyer scan: ${err.message}`);
+    }
+    next();
+  });
 
   // Standalone B2B landing page
   router.get("/partners", (req, res) => {
@@ -723,22 +891,30 @@ function createB2bRouter(db) {
     res.type("text/html; charset=utf-8").send(renderPartnersPageHtml(nonce));
   });
 
-  // Printable Co-Branded Counter QR Flyer for any active partner pharmacy
-  router.get("/partners/:id/flyer", (req, res) => {
-    const id = parseInt(req.params.id, 10);
-    if (!Number.isFinite(id) || id <= 0) {
-      return res.status(404).type("text/plain").send("Partner flyer not found");
+  // Printable Co-Branded Counter QR Flyer for any active partner pharmacy (inline SVG, zero third-party QR calls)
+  router.get("/partners/:id/flyer", async (req, res, next) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isFinite(id) || id <= 0) {
+        return res
+          .status(404)
+          .type("text/plain")
+          .send("Partner flyer not found");
+      }
+      const partner = getPartnerByIdStmt.get(id);
+      if (!partner || partner.status !== "active") {
+        return res
+          .status(404)
+          .type("text/plain")
+          .send("Partner flyer not available");
+      }
+      const nonce = crypto.randomBytes(16).toString("base64");
+      const html = await renderFlyerHtml(partner, nonce);
+      setStrictPageCsp(res, nonce);
+      res.type("text/html; charset=utf-8").send(html);
+    } catch (err) {
+      next(err);
     }
-    const partner = getPartnerByIdStmt.get(id);
-    if (!partner || partner.status !== "active") {
-      return res
-        .status(404)
-        .type("text/plain")
-        .send("Partner flyer not available");
-    }
-    const nonce = crypto.randomBytes(16).toString("base64");
-    setStrictPageCsp(res, nonce, { allowQrImages: true });
-    res.type("text/html; charset=utf-8").send(renderFlyerHtml(partner, nonce));
   });
 
   // Public B2B application submission (+ automatic Stripe Checkout for paid plans when configured)
@@ -794,6 +970,9 @@ function createB2bRouter(db) {
       });
     }
 
+    const fullZips = findFullZips(zips);
+    const availableZips = zips.filter((z) => !fullZips.includes(z));
+
     const npiVerified = npiNumber
       ? (await verifyNpiWithCms(npiNumber))
         ? 1
@@ -821,9 +1000,28 @@ function createB2bRouter(db) {
     );
 
     const partnerId = Number(result.lastInsertRowid);
+
+    // Enforce MAX_ACTIVE_PARTNERS_PER_ZIP BEFORE creating a Stripe Checkout session.
+    // A full ZIP returns a waitlist response and never charges the applicant.
+    if (fullZips.length > 0) {
+      return res.status(202).json({
+        success: true,
+        waitlisted: true,
+        status: "waitlisted",
+        id: partnerId,
+        zip_codes: zips,
+        full_zips: fullZips,
+        available_zips: availableZips,
+        services,
+        npi_verified: npiVerified === 1,
+        checkout_url: null,
+        message: `ZIP code(s) ${fullZips.join(", ")} already have the maximum of ${MAX_ACTIVE_PARTNERS_PER_ZIP} active sponsored partners. Your application for ${businessName} has been added to the waitlist — no payment was charged, and we will contact you if a spot opens up.`,
+      });
+    }
+
     let checkoutUrl = null;
     if (planTier !== "pilot_60d") {
-      checkoutUrl = await createStripeCheckoutSession({
+      checkoutUrl = await checkoutSessionCreator({
         partnerId,
         planTier,
         contactEmail,
@@ -833,6 +1031,7 @@ function createB2bRouter(db) {
 
     res.status(201).json({
       success: true,
+      waitlisted: false,
       id: partnerId,
       zip_codes: zips,
       services,
@@ -844,8 +1043,20 @@ function createB2bRouter(db) {
     });
   });
 
-  // Signed Stripe webhook for automated payment & subscription lifecycle
-  router.post("/api/b2b/stripe-webhook", (req, res) => {
+  // Signed Stripe webhook for automated payment & subscription lifecycle.
+  // Adapted from Dangling_Dice_Website checkoutController.js (createHandleWebhook):
+  // record event_id ONLY AFTER the handler succeeds; return HTTP 500 on handler failure so Stripe retries.
+  const webhookOps = {
+    markPaid: (customerId, subscriptionId, partnerId) =>
+      markPaidByIdStmt.run(customerId, subscriptionId, partnerId),
+    reactivateBySubscription: (subId) =>
+      reactivateBySubscriptionStmt.run(subId),
+    pauseBySubscription: (paymentStatus, subId) =>
+      pauseBySubscriptionStmt.run(paymentStatus, subId),
+    ...(options.webhookOps || {}),
+  };
+
+  router.post("/api/b2b/stripe-webhook", async (req, res) => {
     const webhookSecret = (process.env.STRIPE_WEBHOOK_SECRET || "").trim();
     if (!webhookSecret) {
       return res
@@ -859,54 +1070,88 @@ function createB2bRouter(db) {
     }
 
     const event = req.body || {};
+    const eventId =
+      typeof event.id === "string" && event.id.trim() ? event.id.trim() : null;
     const type = event.type;
     const obj = event.data?.object || {};
 
-    if (typeof event.id === "string" && event.id) {
-      const inserted = insertStripeEventStmt.run(event.id, String(type || "unknown"));
-      if (inserted.changes === 0) {
+    try {
+      if (eventId && hasStripeEventStmt.get(eventId)) {
         // Already processed this exact event (Stripe retry) — acknowledge without re-applying.
-        return res.json({ received: true, duplicate: true });
+        return res.status(200).json({ received: true, duplicate: true });
       }
-    }
 
-    if (type === "checkout.session.completed") {
-      const partnerId = parseInt(
-        obj.client_reference_id || obj.metadata?.partner_id,
-        10,
-      );
-      if (Number.isFinite(partnerId) && partnerId > 0) {
-        markPaidByIdStmt.run(
-          obj.customer ? String(obj.customer) : null,
-          obj.subscription ? String(obj.subscription) : null,
-          partnerId,
+      if (type === "checkout.session.completed") {
+        const partnerId = parseInt(
+          obj.client_reference_id || obj.metadata?.partner_id,
+          10,
         );
+        if (Number.isFinite(partnerId) && partnerId > 0) {
+          await webhookOps.markPaid(
+            obj.customer ? String(obj.customer) : null,
+            obj.subscription ? String(obj.subscription) : null,
+            partnerId,
+          );
+        }
+      } else if (
+        type === "invoice.paid" ||
+        type === "invoice.payment_succeeded"
+      ) {
+        // A successful retry after a failed payment restores only partners that were auto-paused
+        // for past_due (never overrides an admin-paused or canceled listing).
+        const subId = extractInvoiceSubscriptionId(obj);
+        if (subId) {
+          await webhookOps.reactivateBySubscription(subId);
+        }
+      } else if (type === "invoice.payment_failed") {
+        const subId = extractInvoiceSubscriptionId(obj);
+        if (subId) {
+          await webhookOps.pauseBySubscription("past_due", subId);
+        }
+      } else if (type === "customer.subscription.deleted") {
+        const subId = obj.id ? String(obj.id) : null;
+        if (subId) {
+          await webhookOps.pauseBySubscription("canceled", subId);
+        }
       }
-    } else if (type === "invoice.paid" || type === "invoice.payment_succeeded") {
-      // A successful retry after a failed payment restores only partners that were auto-paused
-      // for past_due (never overrides an admin-paused or canceled listing).
-      const subId = obj.subscription ? String(obj.subscription) : null;
-      if (subId) {
-        reactivateBySubscriptionStmt.run(subId);
-      }
-    } else if (type === "invoice.payment_failed") {
-      const subId = obj.subscription ? String(obj.subscription) : null;
-      if (subId) {
-        pauseBySubscriptionStmt.run("past_due", subId);
-      }
-    } else if (type === "customer.subscription.deleted") {
-      const subId = obj.id ? String(obj.id) : null;
-      if (subId) {
-        pauseBySubscriptionStmt.run("canceled", subId);
-      }
-    }
 
-    res.json({ received: true });
+      // Record event ID ONLY AFTER processing succeeds so transient failures trigger Stripe retries.
+      if (eventId) {
+        insertStripeEventStmt.run(eventId, String(type || "unknown"));
+      }
+
+      return res.status(200).json({ received: true });
+    } catch (err) {
+      console.error(`[B2B Webhook Processing Error]: ${err.message}`);
+      return res
+        .status(500)
+        .json({ received: false, error: "Webhook processing failed" });
+    }
   });
 
-const NPI_ZIP_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const NPI_ZIP_CACHE_MAX = 500;
-const npiZipCache = new Map(); // zip -> { expiresAt, pharmacies }
+  const NPI_ZIP_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+  const NPI_ZIP_CACHE_MAX = 500;
+  const getNpiCacheStmt = db.prepare(
+    "SELECT payload FROM npi_zip_cache WHERE zip = ? AND expires_at > ?",
+  );
+  const upsertNpiCacheStmt = db.prepare(`
+    INSERT INTO npi_zip_cache (zip, payload, expires_at, updated_at)
+    VALUES (?, ?, ?, datetime('now'))
+    ON CONFLICT(zip) DO UPDATE SET
+      payload = excluded.payload,
+      expires_at = excluded.expires_at,
+      updated_at = datetime('now')
+  `);
+  const pruneExpiredNpiCacheStmt = db.prepare(
+    "DELETE FROM npi_zip_cache WHERE expires_at <= ?",
+  );
+  const countNpiCacheStmt = db.prepare(
+    "SELECT COUNT(*) AS total FROM npi_zip_cache",
+  );
+  const evictOldestNpiCacheStmt = db.prepare(`
+    DELETE FROM npi_zip_cache
+    WHERE zip IN (SELECT zip FROM npi_zip_cache ORDER BY expires_at ASC LIMIT ?)
+  `);
 
 function formatPharmacyName(raw) {
   let name = String(raw || "").trim();
@@ -978,15 +1223,21 @@ async function fetchNpiPharmaciesByTaxonomy(zip, taxonomy) {
 }
 
 async function lookupLocalNpiPharmacies(zip) {
-  if (process.env.NODE_ENV === "test") return [];
-  const now = Date.now();
-  const cached = npiZipCache.get(zip);
-  if (cached && cached.expiresAt > now) return cached.pharmacies;
+  if (!npiFetcher && process.env.NODE_ENV === "test") return [];
+  const now = nowFn();
+  const cached = getNpiCacheStmt.get(zip, now);
+  if (cached) {
+    try {
+      const parsed = JSON.parse(cached.payload);
+      if (Array.isArray(parsed)) return parsed;
+    } catch (_) {}
+  }
 
+  const fetchByTaxonomy = npiFetcher || fetchNpiPharmaciesByTaxonomy;
   try {
-    let rawResults = await fetchNpiPharmaciesByTaxonomy(zip, "Community/Retail Pharmacy");
+    let rawResults = await fetchByTaxonomy(zip, "Community/Retail Pharmacy");
     if (rawResults.length === 0) {
-      rawResults = await fetchNpiPharmaciesByTaxonomy(zip, "Pharmacy");
+      rawResults = await fetchByTaxonomy(zip, "Pharmacy");
     }
 
     const seenKeys = new Set();
@@ -1026,10 +1277,16 @@ async function lookupLocalNpiPharmacies(zip) {
       if (pharmacies.length >= 6) break;
     }
 
-    if (npiZipCache.size >= NPI_ZIP_CACHE_MAX) {
-      npiZipCache.clear();
+    pruneExpiredNpiCacheStmt.run(now);
+    const totalCached = Number(countNpiCacheStmt.get()?.total || 0);
+    if (totalCached >= NPI_ZIP_CACHE_MAX) {
+      evictOldestNpiCacheStmt.run(totalCached - NPI_ZIP_CACHE_MAX + 1);
     }
-    npiZipCache.set(zip, { expiresAt: now + NPI_ZIP_CACHE_TTL_MS, pharmacies });
+    upsertNpiCacheStmt.run(
+      zip,
+      JSON.stringify(pharmacies),
+      now + NPI_ZIP_CACHE_TTL_MS,
+    );
     return pharmacies;
   } catch (_) {
     return [];
@@ -1053,9 +1310,11 @@ async function lookupLocalNpiPharmacies(zip) {
       .slice(0, MAX_ACTIVE_PARTNERS_PER_ZIP);
 
     const clientIp = req.ip || "unknown";
+    const yearMonth = utcYearMonth(nowFn());
     const payload = matched.map((p) => {
       if (shouldCountOnce(clientIp, p.id, "impression")) {
         incImpressionStmt.run(p.id);
+        incMonthlyImpressionStmt.run(p.id, yearMonth);
       }
       const serviceLabels = normalizeServices(p.services).map(
         (k) => SERVICE_LABELS[k],
@@ -1092,13 +1351,27 @@ async function lookupLocalNpiPharmacies(zip) {
     ) {
       return res.status(400).json({ error: "Invalid event payload" });
     }
+    if (!getActivePartnerIdStmt.get(partnerId)) {
+      return res.json({ recorded: false });
+    }
     if (!shouldCountOnce(req.ip || "unknown", partnerId, eventType)) {
       // Same visitor already counted for this partner/event in the last 24h.
       return res.json({ recorded: false, deduplicated: true });
     }
-    if (eventType === "call") incCallStmt.run(partnerId);
-    else if (eventType === "transfer") incTransferStmt.run(partnerId);
-    else if (eventType === "website") incWebsiteStmt.run(partnerId);
+    const yearMonth = utcYearMonth(nowFn());
+    if (eventType === "call") {
+      if (incCallStmt.run(partnerId).changes > 0) {
+        incMonthlyCallStmt.run(partnerId, yearMonth);
+      }
+    } else if (eventType === "transfer") {
+      if (incTransferStmt.run(partnerId).changes > 0) {
+        incMonthlyTransferStmt.run(partnerId, yearMonth);
+      }
+    } else if (eventType === "website") {
+      if (incWebsiteStmt.run(partnerId).changes > 0) {
+        incMonthlyWebsiteStmt.run(partnerId, yearMonth);
+      }
+    }
     res.json({ recorded: true });
   });
 
@@ -1111,6 +1384,7 @@ async function lookupLocalNpiPharmacies(zip) {
       ...p,
       flyer_url:
         p.status === "active" ? `${SITE_ORIGIN}/partners/${p.id}/flyer` : null,
+      monthly_metrics: listMonthlyMetricsByPartnerStmt.all(p.id),
     }));
     res.json({ count: partners.length, partners });
   });
@@ -1204,5 +1478,7 @@ async function lookupLocalNpiPharmacies(zip) {
 module.exports = {
   createB2bRouter,
   verifyStripeWebhookSignature,
+  buildFlyerTargetUrl,
+  MAX_ACTIVE_PARTNERS_PER_ZIP,
   SERVICE_LABELS,
 };

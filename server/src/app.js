@@ -112,7 +112,7 @@ function createApp(db, options = {}) {
   app.use('/api', createPushRouter(db));
   app.use('/api', createReviewsRouter(db, { enableRateLimiter }));
   app.use('/api', createStatsRouter(db));
-  app.use('/', createB2bRouter(db));
+  app.use('/', createB2bRouter(db, options.b2bOptions));
 
 
 // Public Privacy Policy page synced with docs/play_store/privacy_policy.md

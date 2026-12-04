@@ -13,7 +13,8 @@ const SRC = path.join(__dirname, '..', 'src');
 const sourceFiles = [path.join(SRC, 'app.js'), ...fs.readdirSync(path.join(SRC, 'routes')).map((f) => path.join(SRC, 'routes', f))];
 
 // Query-string fields the server may read. `q` only appears where GET /api/drugs rejects it.
-const ALLOWED_QUERY_FIELDS = new Set(['limit', 'offset', 'q']);
+// `src` and `pid` are used strictly on GET / to count aggregate counter-flyer QR scans (zero PHI).
+const ALLOWED_QUERY_FIELDS = new Set(['limit', 'offset', 'q', 'src', 'pid']);
 // GET routes with a path parameter, and why each is fine.
 const ALLOWED_GET_PARAMS = new Map([
   ['/partners/:id/flyer', "a business partner's printable flyer"],

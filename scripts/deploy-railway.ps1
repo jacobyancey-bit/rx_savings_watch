@@ -10,7 +10,8 @@
     2. railway up from that folder
     3. removes the temp folder
 
-  Requires the Railway service's Root Directory to be the repo root (empty), matching railway.json.
+  Requires the Railway service's Root Directory to be the repo root (empty). Service settings
+  live in .railway/railway.ts (preview: `railway config plan`, apply: `railway config apply`).
 
 .EXAMPLE
   ./scripts/deploy-railway.ps1                  # deploy origin/main
@@ -43,7 +44,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "extracting archive failed" }
   Remove-Item (Join-Path $tmp 'src.tar')
 
-  foreach ($f in 'Dockerfile', 'railway.json') {
+  foreach ($f in 'Dockerfile', '.dockerignore') {
     if (-not (Test-Path (Join-Path $tmp $f))) { throw "$f missing at $sha; this ref predates GitHub deploys" }
   }
   Write-Host "Staged repo at $sha -> $tmp"

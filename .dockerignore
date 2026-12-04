@@ -30,3 +30,8 @@ server/data/*
 **/*.db
 **/*.db-*
 **/*.sqlite
+
+# Repo-root Railway IaC tooling (not part of the image)
+.railway
+package.json
+package-lock.json

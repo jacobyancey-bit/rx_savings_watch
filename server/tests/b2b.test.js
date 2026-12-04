@@ -595,10 +595,12 @@ describe('B2B Pharmacy & Clinic Partner Program', () => {
 
       // Flyer QR scan from mobile browser counts once (2nd scan within 24h deduped)
       const mobileHeaders = { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' };
+      // The scan is counted before the web app is served: 200 with a local Flutter build in
+      // server/public, 404 in CI where the build is absent. Never a server error.
       const scan1 = await fetch(`${url}/?src=flyer&pid=${legacyPartner.id}&zip=75030`, { headers: mobileHeaders });
-      assert.equal(scan1.status, 200);
+      assert.ok([200, 404].includes(scan1.status), `unexpected status ${scan1.status}`);
       const scan2 = await fetch(`${url}/?src=flyer&pid=${legacyPartner.id}&zip=75030`, { headers: mobileHeaders });
-      assert.equal(scan2.status, 200);
+      assert.ok([200, 404].includes(scan2.status), `unexpected status ${scan2.status}`);
 
       // Bot scan and pending/unknown partner scans must NOT be counted
       await fetch(`${url}/?src=flyer&pid=${legacyPartner.id}&zip=75030`, {

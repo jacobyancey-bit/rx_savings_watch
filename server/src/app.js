@@ -469,8 +469,13 @@ function createApp(db, options = {}) {
       if (!isLikelyBot(req.get('user-agent'))) {
         recordDailyMetric(db, 'web_visits');
       }
+      const indexHtml = path.join(webPublicDir, 'index.html');
+      // Without a Flutter web build (e.g. CI checkouts), answer 404 instead of a sendFile 500.
+      if (!fs.existsSync(indexHtml)) {
+        return res.status(404).type('text/plain').send('Web app not built');
+      }
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.sendFile(path.join(webPublicDir, 'index.html'));
+      res.sendFile(indexHtml);
     });
     app.use(express.static(webPublicDir, {
       setHeaders: (res, filePath) => {

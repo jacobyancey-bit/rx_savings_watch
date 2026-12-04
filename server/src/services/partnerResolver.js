@@ -394,7 +394,86 @@ function getBrandAssistanceForDrug(drug, hasCommercialGeneric) {
   return null;
 }
 
+const ALLOWED_PARTNER_CLICK_IDS = new Set([
+  'cost_plus_drugs',
+  'amazon_pharmacy',
+  'goodrx',
+  'singlecare',
+  'manufacturer_savings',
+  'patient_assistance',
+  'medicare_extra_help',
+]);
+
+function utcYearMonth(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  return d.toISOString().slice(0, 7);
+}
+
+function ensurePartnerClicksTable(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_clicks (
+      partner_id TEXT NOT NULL,
+      year_month TEXT NOT NULL,
+      count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (partner_id, year_month)
+    );
+    CREATE INDEX IF NOT EXISTS idx_partner_clicks_month ON partner_clicks(year_month);
+  `);
+}
+
+/**
+ * Increment the zero-PII monthly aggregate outbound click counter for a known partner.
+ * Stores ONLY (partner_id, year_month, count) — never drug, user, or IP data.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {string} partnerId
+ * @param {Date|number} [date]
+ * @returns {{ recorded: boolean, partner_id?: string, year_month?: string }}
+ */
+function recordPartnerClick(db, partnerId, date = new Date()) {
+  const id = String(partnerId || '').trim().toLowerCase();
+  if (!ALLOWED_PARTNER_CLICK_IDS.has(id)) {
+    return { recorded: false };
+  }
+  const yearMonth = utcYearMonth(date);
+  ensurePartnerClicksTable(db);
+  db.prepare(`
+    INSERT INTO partner_clicks (partner_id, year_month, count)
+    VALUES (?, ?, 1)
+    ON CONFLICT(partner_id, year_month) DO UPDATE SET count = count + 1
+  `).run(id, yearMonth);
+  return { recorded: true, partner_id: id, year_month: yearMonth };
+}
+
+/**
+ * Aggregate summary of outbound partner clicks by month and all-time totals.
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+function getPartnerClickSummary(db) {
+  ensurePartnerClicksTable(db);
+  const rows = db.prepare(`
+    SELECT partner_id, year_month, count
+    FROM partner_clicks
+    ORDER BY year_month DESC, partner_id ASC
+  `).all();
+  const allTime = {};
+  for (const row of rows) {
+    allTime[row.partner_id] = (allTime[row.partner_id] || 0) + Number(row.count || 0);
+  }
+  return {
+    by_month: rows.map(r => ({
+      partner_id: r.partner_id,
+      year_month: r.year_month,
+      count: Number(r.count) || 0,
+    })),
+    all_time: allTime,
+  };
+}
+
 module.exports = {
+  ALLOWED_PARTNER_CLICK_IDS,
+  ensurePartnerClicksTable,
+  recordPartnerClick,
+  getPartnerClickSummary,
   getVerifiedPartnersForDrug,
   getConfiguredDiscountCard,
   getBrandAssistanceForDrug,

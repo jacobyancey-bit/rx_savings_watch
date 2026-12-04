@@ -205,6 +205,33 @@ class ApiService {
     } catch (_) {}
   }
 
+  /// Outbound savings links the server counts (mirrors ALLOWED_PARTNER_CLICK_IDS in
+  /// server/src/services/partnerResolver.js). Anything else is never sent.
+  static const Set<String> trackedPartnerClickIds = {
+    'cost_plus_drugs',
+    'amazon_pharmacy',
+    'goodrx',
+    'singlecare',
+    'manufacturer_savings',
+    'patient_assistance',
+    'medicare_extra_help',
+  };
+
+  /// Zero-PII aggregate outbound-click counter: sends ONLY the partner id (no drug, cabinet,
+  /// or device data). Fire-and-forget: callers don't await it, and failures are ignored.
+  Future<void> recordPartnerClick(String partnerId) async {
+    if (!trackedPartnerClickIds.contains(partnerId)) return;
+    try {
+      await http
+          .post(
+            Uri.parse('$baseUrl/api/partners/click'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'partner_id': partnerId}),
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {}
+  }
+
   /// Submit a strictly anonymous, zero-PII data quality flag (enum only, no free text)
   Future<bool> submitDataQualityFlag({
     required String rxcui,

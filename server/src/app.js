@@ -313,6 +313,7 @@ function createApp(db, options = {}) {
         <tr><td><strong>Data-quality reports</strong> (drug code + fixed issue category)</td><td>Only if you report a problem</td><td>Fix catalog errors</td><td>Yes, with no info about who sent it.</td></tr>
         <tr><td><strong>Your 5-digit ZIP code</strong> (never your medication)</td><td>Only if you enter a ZIP</td><td>List licensed pharmacies from the public CMS NPI Registry</td><td>No. Results cached by ZIP up to 24h, not linked to you.</td></tr>
         <tr><td><strong>Sponsored pharmacy taps &amp; counter-flyer QR scans</strong> (pharmacy + Call/Transfer/Website or <code>?src=flyer&amp;pid=&hellip;</code>)</td><td>Tapping a sponsored listing or scanning a partner counter flyer</td><td>Give sponsoring pharmacies aggregate counts of views, taps, and flyer scans</td><td>Only as monthly and running totals per pharmacy.</td></tr>
+        <tr><td><strong>Savings-link taps</strong> (which savings option only, e.g. GoodRx or a manufacturer program; never the medication)</td><td>Tapping a savings or assistance link</td><td>Learn which savings options are most useful</td><td>Only as monthly totals per savings option.</td></tr>
         <tr><td><strong>Reviews &amp; feedback</strong> (rating, category, message, platform)</td><td>Only if you submit a review</td><td>Read and respond to feedback</td><td>Yes. Stored privately &amp; emailed to support inbox via Resend. Never public.</td></tr>
       </tbody>
     </table>

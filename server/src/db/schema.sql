@@ -162,6 +162,17 @@ CREATE TABLE IF NOT EXISTS partner_links (
 );
 
 CREATE INDEX IF NOT EXISTS idx_partner_links_drug ON partner_links(drug_id, verified);
+
+-- 9b. Zero-PII Outbound Partner Click Aggregates (partner_id + YYYY-MM + count ONLY; no drug, user, or IP data)
+CREATE TABLE IF NOT EXISTS partner_clicks (
+    partner_id TEXT NOT NULL,
+    year_month TEXT NOT NULL, -- Format: YYYY-MM (UTC)
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (partner_id, year_month)
+);
+
+CREATE INDEX IF NOT EXISTS idx_partner_clicks_month ON partner_clicks(year_month);
+
 CREATE INDEX IF NOT EXISTS idx_shortages_generic ON drug_shortages(generic_name);
 
 -- 5. Alert Events Table: Detected commercial generic launches, price drops, and shortages

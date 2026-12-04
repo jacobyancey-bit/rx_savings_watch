@@ -111,6 +111,46 @@ function initSchema(db) {
       db.exec('ALTER TABLE b2b_partners ADD COLUMN website_clicks INTEGER NOT NULL DEFAULT 0;');
     }
   }
+
+  // Backwards-compatible migrations for B2B persistence & monthly metrics tables
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS b2b_monthly_metrics (
+      partner_id INTEGER NOT NULL REFERENCES b2b_partners(id) ON DELETE CASCADE,
+      year_month TEXT NOT NULL,
+      impressions INTEGER NOT NULL DEFAULT 0,
+      call_clicks INTEGER NOT NULL DEFAULT 0,
+      transfer_clicks INTEGER NOT NULL DEFAULT 0,
+      website_clicks INTEGER NOT NULL DEFAULT 0,
+      flyer_scans INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (partner_id, year_month)
+    );
+    CREATE INDEX IF NOT EXISTS idx_b2b_monthly_metrics_month ON b2b_monthly_metrics(year_month);
+
+    CREATE TABLE IF NOT EXISTS b2b_counter_dedupe (
+      dedupe_key TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_b2b_counter_dedupe_expires ON b2b_counter_dedupe(expires_at);
+
+    CREATE TABLE IF NOT EXISTS npi_zip_cache (
+      zip TEXT PRIMARY KEY,
+      payload TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_npi_zip_cache_expires ON npi_zip_cache(expires_at);
+
+    CREATE TABLE IF NOT EXISTS stripe_webhook_events (
+      event_id TEXT PRIMARY KEY,
+      event_type TEXT NOT NULL,
+      received_at TEXT DEFAULT (datetime('now'))
+    );
+  `);
+
+  const monthlyCols = db.prepare('PRAGMA table_info(b2b_monthly_metrics)').all();
+  if (monthlyCols.length > 0 && !monthlyCols.some(c => c.name === 'flyer_scans')) {
+    db.exec('ALTER TABLE b2b_monthly_metrics ADD COLUMN flyer_scans INTEGER NOT NULL DEFAULT 0;');
+  }
 }
 
 /**

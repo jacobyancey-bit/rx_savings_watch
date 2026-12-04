@@ -264,6 +264,7 @@ void main() {
       final mom = await provider.createCabinet(
         name: '  Mom\n\t  ',
         colorValue: PatientCabinet.palette[1],
+        isPlus: true,
       );
       expect(mom, isNotNull);
       expect(mom!.name, 'Mom');
@@ -301,7 +302,7 @@ void main() {
       expect(mockNotifs.cancelledKeys.contains('${mom.id}::1364430'), true);
     });
 
-    test('Free plan caps cabinets at maxCabinets while Caregiver Plus (unlimited) allows more', () async {
+    test('Free plan caps cabinets at freeMaxCabinets (1) while Caregiver Plus allows up to maxCabinets (25)', () async {
       final mockStorage = MockStorageService();
       final mockApi = MockApiService();
       final mockNotifs = MockNotificationService();
@@ -313,22 +314,103 @@ void main() {
       );
       await Future.delayed(const Duration(milliseconds: 50));
 
-      // Starts with 1 default cabinet; fill up to maxCabinets
+      // Starts with 1 default cabinet (freeMaxCabinets == 1)
+      expect(PatientCabinet.freeMaxCabinets, 1);
+      expect(PatientCabinet.maxCabinets, 25);
+      expect(provider.cabinets.length, 1);
+      expect(provider.canCreateCabinet(isPlus: false), false);
+      expect(provider.canCreateCabinet(isPlus: true), true);
+
+      // Free plan cannot create a 2nd cabinet
+      final blockedFree = await provider.createCabinet(name: 'Mom');
+      expect(blockedFree, isNull);
+      expect(provider.cabinets.length, 1);
+
+      // Caregiver Plus (isPlus: true) can create cabinets up to maxCabinets (25)
       for (var i = 1; i < PatientCabinet.maxCabinets; i++) {
-        final created = await provider.createCabinet(name: 'Member $i');
+        final created = await provider.createCabinet(
+          name: 'Member $i',
+          isPlus: true,
+        );
         expect(created, isNotNull);
       }
       expect(provider.cabinets.length, PatientCabinet.maxCabinets);
+      expect(provider.canCreateCabinet(isPlus: true), false);
 
-      // Free plan cannot exceed maxCabinets
-      final blocked = await provider.createCabinet(name: 'Blocked');
-      expect(blocked, isNull);
+      // Plus cap (25) cannot be exceeded
+      final blockedPlus = await provider.createCabinet(
+        name: 'Member 26',
+        isPlus: true,
+      );
+      expect(blockedPlus, isNull);
       expect(provider.cabinets.length, PatientCabinet.maxCabinets);
+    });
 
-      // Caregiver Plus (unlimited: true) can create past maxCabinets
-      final plusCabinet = await provider.createCabinet(name: 'Plus Member', unlimited: true);
-      expect(plusCabinet, isNotNull);
-      expect(provider.cabinets.length, PatientCabinet.maxCabinets + 1);
+    test('Grandfathered free user keeps full read, switch, and edit access to existing multi-cabinets but cannot add new ones', () async {
+      final mockStorage = MockStorageService();
+      final mockApi = MockApiService();
+      final mockNotifs = MockNotificationService();
+
+      final existingMom = PatientCabinet(
+        id: 'cab_mom',
+        name: 'Mom',
+        colorValue: PatientCabinet.palette[1],
+        drugs: [
+          Drug(
+            rxcui: '1364430',
+            brandName: 'Eliquis',
+            genericName: 'apixaban',
+          ),
+        ],
+      );
+      final existingDad = PatientCabinet(
+        id: 'cab_dad',
+        name: 'Dad',
+        colorValue: PatientCabinet.palette[2],
+      );
+      mockStorage.storedCabinets = [
+        PatientCabinet.emptyDefault(),
+        existingMom,
+        existingDad,
+      ];
+
+      final provider = CabinetProvider(
+        storageService: mockStorage,
+        apiService: mockApi,
+        notificationService: mockNotifs,
+      );
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      // All 3 pre-existing cabinets are preserved
+      expect(provider.cabinets.length, 3);
+
+      // Can switch to and read Mom's cabinet
+      await provider.switchCabinet('cab_mom');
+      expect(provider.activeCabinetId, 'cab_mom');
+      expect(provider.cabinet.map((d) => d.rxcui), ['1364430']);
+
+      // Can edit (rename, add drugs, add reminders) in grandfathered cabinet
+      await provider.renameCabinet(
+        'cab_mom',
+        name: 'Mom (Primary)',
+        colorValue: PatientCabinet.palette[3],
+      );
+      expect(provider.activeCabinet.name, 'Mom (Primary)');
+
+      await provider.addDrug(
+        Drug(
+          rxcui: '855333',
+          brandName: 'Vyvanse',
+          genericName: 'lisdexamfetamine',
+        ),
+      );
+      expect(provider.cabinet.length, 2);
+
+      // Cannot create a 4th cabinet while on Free plan
+      expect(provider.canCreateCabinet(isPlus: false), false);
+      final blocked = await provider.createCabinet(name: 'Sister', isPlus: false);
+      expect(blocked, isNull);
+      expect(provider.cabinets.length, 3);
     });
   });
 }

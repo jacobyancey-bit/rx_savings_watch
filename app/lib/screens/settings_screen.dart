@@ -441,7 +441,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          // Rx Savings Watch Plus (Google Play / App Store via RevenueCat — mobile only)
+          // Caregiver Plus (Google Play / App Store via RevenueCat — mobile only)
           if (!kIsWeb) ...[
             const SizedBox(height: 28),
             Builder(
@@ -474,7 +474,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Rx Savings Watch Plus',
+                              'Caregiver Plus',
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.bold,
                                 fontSize: TypeScale.md,
@@ -506,7 +506,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Text(
                         sub.isCaregiverPlus
                             ? 'Thank you for supporting independent, privacy-first software! Caregiver Plus is active on this device.'
-                            : 'Unlock unlimited caregiver family cabinets, priority generic & shortage alerts, and support independent privacy-first software.',
+                            : 'Unlock up to 25 color-coded family cabinets for parents, kids, or loved ones, and support independent privacy-first software.',
                         style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
                       ),
                       const SizedBox(height: 12),
@@ -597,7 +597,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Rx Savings Watch is 100% free, with no ad networks or trackers. If it helped lower your prescription costs and you would like to leave an optional tip for our independent studio, thank you!',
+                    'Your personal medication cabinet, reminders, price comparisons, and alerts are free, with no ad networks or trackers. Optional Caregiver Plus on Android adds up to 25 family cabinets. If Rx Savings Watch helped lower your prescription costs and you would like to leave an optional tip for our independent studio, thank you!',
                     style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
                   ),
                   const SizedBox(height: 12),

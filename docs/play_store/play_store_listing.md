@@ -1,6 +1,6 @@
 # Google Play Store Listing — Rx Savings Watch
 
-Ready-to-paste copy and exact form answers for Google Play Console (`com.danglingdicestudios.rx`, `version 1.0.1+2` — keep in sync with `app/pubspec.yaml`).
+Ready-to-paste copy and exact form answers for Google Play Console (`com.danglingdicestudios.rx`, `version 1.0.6+7` — keep in sync with `app/pubspec.yaml`).
 
 > **Accuracy rule:** every claim here must match what the shipped Android build actually does. Do not
 > advertise features that are not in the build (there is currently **no** pill-bottle / OCR scanner), and
@@ -34,7 +34,7 @@ Organized by dosage form (Oral Tablet, Extended-Release Capsule, Oral Solution, 
 Set daily, specific-day, or monthly reminders with optional discreet lock-screen mode (hides medication names on notifications), track Taken Today, and organize vitamins or over-the-counter items alongside prescriptions.
 
 • Caregiver Multi-Cabinet Support
-Managing medications for aging parents, children, or other family members? Create separate medication cabinets on your device with isolated lists and labeled reminders—no account required.
+Managing medications for aging parents, children, or other family members? 1 personal cabinet is included free. Upgrade to optional Caregiver Plus (in-app subscription) for up to 25 color-coded family cabinets on your device with isolated lists and labeled reminders—no account required.
 
 • Drug Shortage Monitoring
 Get notified when your medication's dosage form appears in publicly listed U.S. drug shortage records.
@@ -130,13 +130,9 @@ Notes for the reviewer field (optional):
 
 ---
 
-## 3. Release Notes (v1.0.1)
+## 3. Release Notes (v1.0.6)
 ```text
-Welcome to Rx Savings Watch!
-• Track prescriptions & OTC supplements—no account needed
-• 2-signal FDA + pharmacy generic launch alerts & substitution guidance
-• Dosage form & strength selectors (Oral, ER Capsule, Solution, Injectable, etc.)
-• QR code cabinet transfer between devices
-• Caregiver multi-cabinet support and discreet medication reminders
-• Reminders now stay on time across daylight saving changes
+• Your personal medication cabinet (plus doctor handouts, pharmacy discount cards, and QR/link device transfer) stays free with 1 cabinet included.
+• Caregiver Plus on Android unlocks up to 25 color-coded family cabinets for parents, kids, and loved ones.
+• Existing users who already created extra cabinets keep full read, switch, and edit access to all of them — nothing is locked or removed.
 ```

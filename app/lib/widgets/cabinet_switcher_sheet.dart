@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/link.dart';
+import '../config/partner_links.dart';
 import '../models/patient_cabinet.dart';
 import '../providers/cabinet_provider.dart';
 import '../services/subscription_service.dart';
@@ -44,7 +46,7 @@ class CabinetSwitcherSheet extends StatelessWidget {
       final created = await provider.createCabinet(
         name: result.$1,
         colorValue: result.$2,
-        unlimited: isPlus,
+        isPlus: isPlus,
       );
       if (created != null && context.mounted) {
         Navigator.of(context).pop();
@@ -54,6 +56,74 @@ class CabinetSwitcherSheet extends StatelessWidget {
       }
     } else {
       await provider.renameCabinet(existing.id, name: result.$1, colorValue: result.$2);
+    }
+  }
+
+  Future<void> _showMobilePlusDialog(BuildContext context) {
+    final playStoreUri = Uri.parse(PartnerLinks.playStoreUrl);
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Caregiver Plus'),
+        content: const Text(
+          'Managing multiple family cabinets is part of Caregiver Plus, available in the Android app.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          Link(
+            uri: playStoreUri,
+            target: LinkTarget.blank,
+            builder: (context, followLink) => FilledButton.icon(
+              onPressed: followLink,
+              icon: const Icon(Icons.shop_outlined),
+              label: const Text('Get on Google Play'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleAddPressed(BuildContext context) async {
+    final provider = context.read<CabinetProvider>();
+    final sub = context.read<SubscriptionService?>();
+    final isPlus = sub?.isCaregiverPlus ?? false;
+
+    if (provider.canCreateCabinet(isPlus: isPlus)) {
+      await _showCreateOrEditDialog(context);
+      return;
+    }
+
+    if (isPlus) return;
+
+    if (sub == null || !sub.isSupported) {
+      await _showMobilePlusDialog(context);
+      return;
+    }
+
+    final res = await sub.presentPaywall();
+    if (!context.mounted) return;
+
+    if (res.active || sub.isCaregiverPlus) {
+      if (provider.canCreateCabinet(isPlus: true)) {
+        await _showCreateOrEditDialog(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Maximum ${PatientCabinet.maxCabinets} cabinets reached.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (res.message != null && res.message!.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message!)),
+      );
     }
   }
 
@@ -92,9 +162,11 @@ class CabinetSwitcherSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cabinet = context.watch<CabinetProvider>();
-    final isPlus = context.watch<SubscriptionService?>()?.isCaregiverPlus ?? false;
+    final sub = context.watch<SubscriptionService?>();
+    final isPlus = sub?.isCaregiverPlus ?? false;
     final theme = Theme.of(context);
-    final canAddMore = isPlus || cabinet.cabinets.length < PatientCabinet.maxCabinets;
+    final atFreeLimit = !isPlus && !cabinet.canCreateCabinet(isPlus: false);
+    final atPlusLimit = isPlus && !cabinet.canCreateCabinet(isPlus: true);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -237,12 +309,18 @@ class CabinetSwitcherSheet extends StatelessWidget {
             width: double.infinity,
             height: 48,
             child: FilledButton.icon(
-              onPressed: canAddMore ? () => _showCreateOrEditDialog(context) : null,
-              icon: const Icon(Icons.add),
+              onPressed: atPlusLimit || (sub?.isBusy ?? false)
+                  ? null
+                  : () => _handleAddPressed(context),
+              icon: Icon(
+                atFreeLimit ? Icons.workspace_premium_outlined : Icons.add,
+              ),
               label: Text(
-                canAddMore
-                    ? 'Add Patient / Family Cabinet'
-                    : 'Maximum ${PatientCabinet.maxCabinets} cabinets reached on Free Plan',
+                atPlusLimit
+                    ? 'Maximum ${PatientCabinet.maxCabinets} cabinets reached'
+                    : atFreeLimit
+                        ? 'Add Patient / Family Cabinet (Caregiver Plus)'
+                        : 'Add Patient / Family Cabinet',
               ),
             ),
           ),

@@ -144,7 +144,7 @@ class SubscriptionService extends ChangeNotifier {
       return switch (result) {
         PaywallResult.purchased => (
             active: _isCaregiverPlus,
-            message: 'Welcome to Rx Savings Watch Plus!',
+            message: 'Welcome to Caregiver Plus!',
           ),
         PaywallResult.restored => (
             active: _isCaregiverPlus,

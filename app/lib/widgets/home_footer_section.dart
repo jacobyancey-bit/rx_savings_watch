@@ -84,7 +84,7 @@ class HomeFooterSection extends StatelessWidget {
               'Can I manage medications for a parent, spouse, or family member?',
               'Yes. Open the Cabinets switcher in the sidebar (or tap the cabinet title on mobile) to create separate color-coded '
                   'cabinets—such as "Mom" or "Dad." Each cabinet keeps its own prescriptions, OTC supplements, dose reminders, and refill dates completely separate. '
-                  'The free plan includes up to 12 cabinets; Caregiver Plus unlocks unlimited cabinets on Android.',
+                  'The free plan includes 1 personal cabinet; Caregiver Plus unlocks up to 25 family cabinets on Android.',
             ),
             const Divider(height: 1),
             _buildFaqTile(
@@ -139,11 +139,11 @@ class HomeFooterSection extends StatelessWidget {
             _buildFaqTile(
               theme,
               'Is Rx Savings Watch free? How is it supported?',
-              'The core tracker — including up to 12 family cabinets, dose reminders, refill countdowns, price comparisons, and generic/shortage alerts — is free. '
-                  'Caregiver Plus (\$2.99/month or \$19.99/year on Android, 7-day free trial) unlocks unlimited cabinets and priority alerts. '
+              'The core tracker — including 1 personal medication cabinet, dose reminders, refill countdowns, price comparisons, and generic/shortage alerts — is free. '
+                  'Caregiver Plus (\$2.99/month or \$19.99/year on Android, 7-day free trial) unlocks up to 25 family cabinets. '
                   'There are no ad networks or data selling (only clearly labeled sponsored local pharmacies). Rx Savings Watch is built independently by '
                   'Dangling Dice Studios™ and also supported by optional referral fees on outbound pharmacy links (at no cost to you) '
-                  'and an optional tip jar in Settings.',
+                  'and an optional tip jar on the website.',
             ),
           ],
         ),

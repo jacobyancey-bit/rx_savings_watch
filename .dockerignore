@@ -1,0 +1,32 @@
+# Build context for the root Dockerfile (Railway). Keep it small and never ship local data.
+.git
+.github
+.agents
+docs
+evals
+scripts
+**/node_modules
+**/.env
+**/.env.*
+**/npm-debug.log
+
+# Flutter: build outputs, caches and native platforms the web build doesn't need
+app/build
+app/.dart_tool
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/android
+app/ios
+app/linux
+app/macos
+app/windows
+
+# Server: the web app is built in the image; local databases must never be uploaded
+server/public
+server/tests
+server/data/*
+!server/data/fixtures
+!server/data/live_seed_drugs.json
+**/*.db
+**/*.db-*
+**/*.sqlite

@@ -1,25 +1,21 @@
 <#
 .SYNOPSIS
-  Deploy the server AND the Flutter web app to Railway from a committed git ref.
+  Manually deploy a committed git ref to Railway (fallback; normally merges to main deploy via GitHub).
 
 .DESCRIPTION
-  `railway up` uploads the working directory but skips gitignored files. The built web
-  app (server/public/*) is gitignored, so a plain `railway up` ships an empty /app/public
-  and the homepage returns 500 (ENOENT /app/public/index.html).
+  Railway builds the root Dockerfile, which compiles the Flutter web app and the Node server
+  together, so this script only has to upload a clean copy of the repo at -Ref:
+    1. git archive of -Ref into a temp folder (never your working tree, so uncommitted
+       changes and local databases are not deployed)
+    2. railway up from that folder
+    3. removes the temp folder
 
-  This script builds from a clean checkout of -Ref (never your working tree, so
-  uncommitted changes are not deployed):
-    1. git worktree of -Ref in a temp folder
-    2. flutter pub get + flutter build web --release in app/
-    3. stages <temp>/stage/server = server/ at -Ref + app/build/web copied into server/public
-       (the Railway service's root directory is `server`, so the upload must contain server/)
-    4. railway up from the stage folder
-    5. removes the temp folder
+  Requires the Railway service's Root Directory to be the repo root (empty), matching railway.json.
 
 .EXAMPLE
   ./scripts/deploy-railway.ps1                  # deploy origin/main
-  ./scripts/deploy-railway.ps1 -Ref 3e0cb48     # deploy a specific commit
-  ./scripts/deploy-railway.ps1 -DryRun          # build and stage only, no upload
+  ./scripts/deploy-railway.ps1 -Ref 3e0cb48     # deploy a specific commit (e.g. a rollback)
+  ./scripts/deploy-railway.ps1 -DryRun          # stage only, no upload
 #>
 param(
   [string]$Ref = 'origin/main',
@@ -38,31 +34,19 @@ $sha = (git rev-parse --short "$Ref^{commit}").Trim()
 Write-Host "Deploying $Ref ($sha) -> $Service [$Environment]"
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "rx-deploy-$sha-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))"
-$worktree = Join-Path $tmp 'src'
-$stage = Join-Path $tmp 'stage'
-$stageServer = Join-Path $stage 'server'
 
 try {
-  git worktree add --quiet --detach $worktree $sha
-  if ($LASTEXITCODE -ne 0) { throw "git worktree add failed" }
+  New-Item -ItemType Directory -Force $tmp | Out-Null
+  git archive --output (Join-Path $tmp 'src.tar') $sha
+  if ($LASTEXITCODE -ne 0) { throw "git archive failed" }
+  tar -x -f (Join-Path $tmp 'src.tar') -C $tmp
+  if ($LASTEXITCODE -ne 0) { throw "extracting archive failed" }
+  Remove-Item (Join-Path $tmp 'src.tar')
 
-  Push-Location (Join-Path $worktree 'app')
-  try {
-    flutter pub get
-    if ($LASTEXITCODE -ne 0) { throw "flutter pub get failed" }
-    flutter build web --release
-    if ($LASTEXITCODE -ne 0) { throw "flutter build web failed" }
-  } finally { Pop-Location }
-
-  New-Item -ItemType Directory -Force $stageServer | Out-Null
-  git archive $sha server | tar -x -C $stage
-  if ($LASTEXITCODE -ne 0) { throw "git archive of server/ failed" }
-  Copy-Item -Recurse -Force (Join-Path $worktree 'app/build/web/*') (Join-Path $stageServer 'public')
-
-  $index = Join-Path $stageServer 'public/index.html'
-  if (-not (Test-Path $index)) { throw "web build missing: $index" }
-  $files = (Get-ChildItem -Recurse -File (Join-Path $stageServer 'public')).Count
-  Write-Host "Staged server/ at $sha with $files web files in public/ -> $stage"
+  foreach ($f in 'Dockerfile', 'railway.json') {
+    if (-not (Test-Path (Join-Path $tmp $f))) { throw "$f missing at $sha; this ref predates GitHub deploys" }
+  }
+  Write-Host "Staged repo at $sha -> $tmp"
 
   if ($DryRun) {
     Write-Host 'Dry run: not uploading. Stage folder kept for inspection.'
@@ -70,7 +54,7 @@ try {
     return
   }
 
-  Push-Location $stage
+  Push-Location $tmp
   try {
     railway up --project $Project --environment $Environment --service $Service --ci
     if ($LASTEXITCODE -ne 0) { throw "railway up failed" }
@@ -78,6 +62,5 @@ try {
 
   Write-Host "Deployed $sha. Check: https://rx.dangling-dice-studios.com/ should return 200."
 } finally {
-  if (Test-Path $worktree) { git worktree remove --force $worktree | Out-Null }
   if ($tmp -and (Test-Path $tmp)) { Remove-Item -Recurse -Force $tmp }
 }
